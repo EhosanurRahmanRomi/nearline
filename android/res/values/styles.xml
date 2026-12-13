@@ -1,0 +1,10 @@
+<resources>
+    <style name="NearlineTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#137958</item>
+        <item name="android:statusBarColor">#111E31</item>
+        <item name="android:navigationBarColor">#F3F6FA</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#F3F6FA</item>
+    </style>
+</resources>

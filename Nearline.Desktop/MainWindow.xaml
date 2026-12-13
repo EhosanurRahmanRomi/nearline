@@ -1,0 +1,697 @@
+<Window x:Class="Nearline.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Nearline" Width="1120" Height="752" MinWidth="870" MinHeight="610"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource Canvas}"
+        Foreground="{StaticResource Ink}" FontFamily="Segoe UI Variable Text, Segoe UI"
+        FontSize="14" UseLayoutRounding="True" PreviewKeyDown="Window_Navigate" PreviewMouseDown="Window_MouseNavigate">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="208"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Grid Background="{StaticResource Sidebar}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <StackPanel Margin="19,27,19,0">
+                <StackPanel Orientation="Horizontal" Margin="4,0,0,31">
+                    <Border Width="40" Height="40" CornerRadius="11" Background="{StaticResource Mint}">
+                        <Path Style="{StaticResource Icon}" Stroke="#143F34" Width="22" Height="22" StrokeThickness="2.1"
+                              Data="{StaticResource LogoIcon}"/>
+                    </Border>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Nearline" FontSize="22" FontWeight="SemiBold" Foreground="White" LineHeight="25"/>
+                        <TextBlock Text="Local file transfer" FontSize="11" Foreground="#A5B6CC" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+                <RadioButton x:Name="TransfersNav" Style="{StaticResource Navigation}" IsChecked="True"
+                             GroupName="Pages" Click="TransfersNav_Click" AutomationProperties.Name="Transfers">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Icon}" Stroke="#9EDFC6" Data="{StaticResource TransferIcon}" Margin="0,0,11,0"/>
+                        <TextBlock x:Name="TransfersLabel" Text="Transfers" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="TextNav" Style="{StaticResource Navigation}" GroupName="Pages"
+                             Click="TextNav_Click" Margin="0,5,0,0" AutomationProperties.Name="Share text">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Icon}" Stroke="#9EDFC6" Data="{StaticResource FileIcon}" Margin="0,0,11,0"/>
+                        <TextBlock x:Name="TextNavLabel" Text="Share text" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="DrivesNav" Style="{StaticResource Navigation}" GroupName="Pages"
+                             Click="DrivesNav_Click" Margin="0,5,0,0" AutomationProperties.Name="Drives">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Icon}" Stroke="#9EDFC6" Data="{StaticResource DriveIcon}" Margin="0,0,11,0"/>
+                        <TextBlock x:Name="DriveLabel" Text="Drives" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="SettingsNav" Style="{StaticResource Navigation}" GroupName="Pages"
+                             Click="SettingsNav_Click" Margin="0,5,0,0" AutomationProperties.Name="Settings">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Icon}" Stroke="#9EDFC6" Data="{StaticResource SettingsIcon}" Margin="0,0,11,0"/>
+                        <TextBlock Text="Settings" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </RadioButton>
+            </StackPanel>
+            <StackPanel Grid.Row="1" Margin="20,0,20,20">
+                <Border BorderBrush="#293B52" BorderThickness="0,1,0,0" Padding="2,15,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="35"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Background="#21344C" CornerRadius="8" Width="32" Height="32" VerticalAlignment="Top">
+                            <Path Style="{StaticResource Icon}" Stroke="#A9C8DE" Data="{StaticResource PcIcon}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="9,0,0,0">
+                            <TextBlock x:Name="LocalName" TextTrimming="CharacterEllipsis" Foreground="#EBF1FA"
+                                       FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="LocalAddress" Foreground="#A5B6CC" FontSize="11" Margin="0,3,0,0"/>
+                            <TextBlock x:Name="DeviceCode" Foreground="#9EDFC6" FontSize="11" Margin="0,4,0,0" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <DockPanel Grid.Column="1">
+        <Border x:Name="TransferDock" DockPanel.Dock="Bottom" Background="White" BorderBrush="#D9E4EA" BorderThickness="0,1,0,0"
+                Padding="25,12" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Orientation="Horizontal" Margin="15,0,0,0">
+                    <Button Style="{StaticResource Button}" Click="CancelQueue_Click" x:Name="CancelQueue" Content="Cancel" Margin="0,0,7,0"
+                            MinHeight="32" Padding="10,5" Visibility="Collapsed"/>
+                    <Button Style="{StaticResource Button}" Click="ShowActivity_Click" x:Name="DockActivity" Content="Details" MinHeight="32" Padding="10,5"/>
+                    <Button Style="{StaticResource Button}" Click="DismissDock_Click" x:Name="DismissDock" Content="×" MinHeight="32" Padding="8,4" Margin="5,0,0,0"
+                            Visibility="Collapsed" AutomationProperties.Name="Dismiss finished transfer"/>
+                </StackPanel>
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" Foreground="{Binding StatusColor}" FontSize="13" FontWeight="SemiBold" Margin="14,0,0,0"/>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                    </DockPanel>
+                    <ProgressBar Height="6" Margin="0,7,0,5" BorderThickness="0" Value="{Binding Percent, Mode=OneWay}" Background="#E8F0F3"
+                                 Foreground="#179D78" IsIndeterminate="{Binding Preparing}" Maximum="100" AutomationProperties.Name="Current transfer progress"/>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding TimeEstimate}" Style="{StaticResource Small}" FontWeight="SemiBold" Margin="10,0,0,0"/>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding ShortSpeed}" FontWeight="SemiBold" Foreground="{StaticResource Teal}" Style="{StaticResource Small}"/>
+                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}" Margin="0,0,10,0"/>
+                    </DockPanel>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <ScrollViewer x:Name="MainScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      CanContentScroll="False">
+            <StackPanel Margin="28,24,28,23">
+                <Grid Margin="0,0,0,20">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,15,0">
+                        <TextBlock x:Name="Heading" Text="File transfers" FontSize="34" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="Subheading" Text="Send and receive files over your local network." FontSize="14"
+                                   Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border x:Name="StatusPill" CornerRadius="14" Background="#E7EDF4" Padding="10,5" Margin="0,0,8,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#64748A" Margin="0,0,6,0"/>
+                                <TextBlock x:Name="StatusText" Text="Offline" Foreground="#45566C" FontSize="12" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="ReadyButton" Style="{StaticResource PrimaryButton}" Padding="15,9" MinWidth="97"
+                                Click="Ready_Click" AutomationProperties.Name="Go Ready">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Icon}" Width="15" Height="15" Stroke="#205943"
+                                      Data="{StaticResource PowerIcon}" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="ReadyLabel" Text="Ready"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <Border x:Name="InvitationBar" Background="#D9F6E9" BorderBrush="#8CD9BD" BorderThickness="1"
+                        CornerRadius="12" Padding="15" Margin="0,0,0,13" Visibility="Collapsed">
+                    <DockPanel>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="10,0,0,0" VerticalAlignment="Center">
+                            <Button Style="{StaticResource Button}" Content="Decline" Click="DeclineDrive_Click" Margin="0,0,7,0"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="Accept" Click="AcceptDrive_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="InvitationText" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#164B3A" FontWeight="SemiBold"
+                                   AutomationProperties.LiveSetting="Assertive"/>
+                    </DockPanel>
+                </Border>
+                <Border x:Name="NoticeBar" Background="#FFF3E2" BorderBrush="#F4D6A6" BorderThickness="1"
+                        CornerRadius="9" Padding="12,9" Margin="0,0,0,13" Visibility="Collapsed">
+                    <TextBlock x:Name="Notice" TextWrapping="Wrap" Foreground="#733F17"
+                               AutomationProperties.LiveSetting="Polite"/>
+                </Border>
+
+                <StackPanel x:Name="TransfersPage">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.52*"/>
+                            <ColumnDefinition Width="15"/>
+                            <ColumnDefinition Width="1*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" Padding="17">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel Margin="2,0,0,13">
+                                    <TextBlock Text="Send files and folders" Style="{StaticResource H2}"/>
+                                    <TextBlock Text="Drag from File Explorer or choose items below." Style="{StaticResource Body}" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <Border x:Name="DropTarget" Grid.Row="1" MinHeight="219" AllowDrop="True" Background="#F0F6F7" CornerRadius="12"
+                                        PreviewDragOver="DropTarget_DragOver" DragLeave="DropTarget_DragLeave" PreviewDrop="DropTarget_Drop">
+                                    <Grid>
+                                        <Rectangle x:Name="DropOutline" Margin="1" RadiusX="11" RadiusY="11" Stroke="#ABBCBF"
+                                                   StrokeThickness="1.3" StrokeDashArray="4,3" IsHitTestVisible="False"/>
+                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12">
+                                            <Border Width="53" Height="53" HorizontalAlignment="Center" Background="#DDF5EA" CornerRadius="15">
+                                                <Path Style="{StaticResource Icon}" Width="24" Height="24" Stroke="{StaticResource Teal}"
+                                                      StrokeThickness="1.8" Data="{StaticResource UploadIcon}"/>
+                                            </Border>
+                                            <TextBlock x:Name="DropTitle" Text="Drop files or folders" HorizontalAlignment="Center"
+                                                       FontSize="21" FontWeight="SemiBold" Margin="0,9,0,0"/>
+                                            <TextBlock x:Name="DropHint" Text="Turn on Ready on both PCs to start." Style="{StaticResource Body}"
+                                                       TextAlignment="Center" Margin="0,4,0,0"/>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,13,0,0">
+                                                <Button x:Name="ChooseFilesButton" Content="Choose files" Style="{StaticResource Button}"
+                                                        Click="ChooseFiles_Click" IsEnabled="False"/>
+                                                <Button Content="Choose folder" Style="{StaticResource Button}" Margin="7,0,0,0"
+                                                        Click="ChooseFolder_Click" IsEnabled="{Binding IsEnabled, ElementName=ChooseFilesButton}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Grid Grid.Row="2" Margin="2,12,2,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="22"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Path Style="{StaticResource Icon}" Data="{StaticResource ArrowIcon}" HorizontalAlignment="Left" Width="14" Height="14"/>
+                                    <TextBlock Grid.Column="1" Text="Sending to" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock x:Name="TargetName" Grid.Column="2" Text="Choose a ready device" FontSize="12" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Grid.Column="2">
+                            <Border Style="{StaticResource Card}" MinHeight="186" Padding="15">
+                                <StackPanel>
+                                    <DockPanel LastChildFill="True">
+                                        <Border DockPanel.Dock="Right" Background="#EEF2F7" CornerRadius="10" Padding="8,3" Margin="5,0,0,0">
+                                            <TextBlock x:Name="DeviceCount" Text="0 ready" Style="{StaticResource Small}" FontWeight="SemiBold"/>
+                                        </Border>
+                                        <TextBlock Text="Devices" Style="{StaticResource H2}"/>
+                                    </DockPanel>
+                                    <Border x:Name="EmptyDevices" Background="#F4F7FA" CornerRadius="9" Margin="0,11,0,0" Padding="10">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Style="{StaticResource Icon}" Data="{StaticResource PcIcon}" Margin="1,0,10,0"/>
+                                            <TextBlock x:Name="EmptyDeviceText" Text="Go Ready to find PCs." Style="{StaticResource Body}"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <ListBox x:Name="PeerList" BorderThickness="0" Background="Transparent"
+                                             MaxHeight="136" Margin="0,6,0,0" Visibility="Collapsed"
+                                             SelectionChanged="PeerList_SelectionChanged" AutomationProperties.Name="Ready devices">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                                <Setter Property="Padding" Value="8,7"/>
+                                                <Setter Property="Margin" Value="0,2,0,0"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <Border x:Name="PeerSurface" Background="#F4F7FA" CornerRadius="8" Padding="{TemplateBinding Padding}"
+                                                                    BorderThickness="1" BorderBrush="Transparent">
+                                                                <ContentPresenter/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="PeerSurface" Property="BorderBrush" Value="#AAC7BD"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsSelected" Value="True">
+                                                                    <Setter TargetName="PeerSurface" Property="Background" Value="#E4F7EF"/>
+                                                                    <Setter TargetName="PeerSurface" Property="BorderBrush" Value="#A4DBC6"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                    <Setter TargetName="PeerSurface" Property="BorderBrush" Value="#3C806D"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="27"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="10"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Path Style="{StaticResource Icon}" Data="{StaticResource PcIcon}" HorizontalAlignment="Left"/>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Address}" Style="{StaticResource Small}" FontSize="11"/>
+                                                    </StackPanel>
+                                                    <Ellipse Grid.Column="2" Width="7" Height="7" Fill="#2C9A77" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock x:Name="LinkSummary" Style="{StaticResource Body}" Margin="1,5,0,2" Visibility="Collapsed"
+                                               FontSize="12" ToolTip="Local adapter rate before overhead. Test speed measures actual upload to the selected device."/>
+                                    <WrapPanel Margin="0,5,0,0">
+                                        <Button x:Name="SpeedButton" Style="{StaticResource PrimaryButton}" Content="Test speed"
+                                                Click="SpeedButton_Click" IsEnabled="False" Margin="0,4,6,0" MinHeight="30"
+                                                Padding="9,4" FontSize="12"
+                                                ToolTip="Measure upload speed to this PC and use the fastest connection count while Ready."/>
+                                        <Button x:Name="ConnectButton" Style="{StaticResource Button}" Content="Connect by IP"
+                                                Click="ConnectByIp_Click" IsEnabled="False" Margin="0,4,0,0" MinHeight="30" Padding="9,4" FontSize="12"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="SpeedSummary" Style="{StaticResource Body}" Margin="0,8,0,0"
+                                               Visibility="Collapsed" Foreground="{StaticResource Teal}" FontSize="12"
+                                               AutomationProperties.LiveSetting="Polite"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,12,0,0" MinHeight="107">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Path Style="{StaticResource Icon}" Data="{StaticResource FolderIcon}" Stroke="{StaticResource Teal}" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Receive folder" FontSize="15" FontWeight="SemiBold"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="QuickFolder" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis"
+                                               Margin="0,5,0,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Content="Open folder" Style="{StaticResource Button}" MinHeight="28" Padding="8,3"
+                                                FontSize="12" Click="OpenFolder_Click"/>
+                                        <Button Content="Change" Style="{StaticResource Button}" MinHeight="28" Padding="8,3"
+                                                FontSize="12" Margin="6,0,0,0" Click="ChangeFolder_Click"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource Card}" Margin="0,15,0,0" Padding="17,14,17,13" MinHeight="141">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button x:Name="ClearButton" DockPanel.Dock="Right" Content="Clear finished" Style="{StaticResource Button}"
+                                        Click="ClearFinished_Click" MinHeight="29" Padding="8,4" FontSize="12" Visibility="Collapsed"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource Icon}" Data="{StaticResource ActivityIcon}" Stroke="{StaticResource Teal}"
+                                          Margin="0,0,9,0"/>
+                                    <TextBlock Text="Transfer activity" Style="{StaticResource H2}"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock x:Name="EmptyActivity" Text="Sent and received files will appear here." Style="{StaticResource Body}"
+                                       Margin="0,13,0,3"/>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="230" Margin="0,4,0,0">
+                                <ItemsControl x:Name="ActivityList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="#E8EDF3" BorderThickness="0,1,0,0" Padding="0,9,5,8" Margin="0,5,0,0">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="42"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="151"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="32" Height="32" CornerRadius="8" Background="#EAF4F3" HorizontalAlignment="Left">
+                                                        <Path Style="{StaticResource Icon}" Data="{Binding Icon}" Stroke="{StaticResource Teal}"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="0,0,13,0">
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13"
+                                                                   FontWeight="SemiBold" ToolTip="{Binding Name}"/>
+                                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Small}" Margin="0,3,0,0"
+                                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Status}" Foreground="{Binding StatusColor}" FontSize="12"
+                                                                   FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2">
+                                                        <ProgressBar Value="{Binding Percent, Mode=OneWay}" Height="5" Minimum="0" Maximum="100"
+                                                                     Background="#E6EDF1" Foreground="#319879" BorderThickness="0" Margin="0,8,0,0"
+                                                                     Visibility="{Binding ProgressVisibility}" AutomationProperties.Name="Transfer progress"/>
+                                                        <DockPanel Margin="0,5,0,0" Visibility="{Binding MetricsVisibility}">
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding TimeEstimate}" Style="{StaticResource Small}"
+                                                                       HorizontalAlignment="Right" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="{Binding Speed}" Style="{StaticResource Small}" Foreground="{StaticResource Teal}"
+                                                                       FontWeight="SemiBold"/>
+                                                        </DockPanel>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="TextPage" Visibility="Collapsed">
+                    <Border Style="{StaticResource Card}" Padding="20">
+                        <StackPanel>
+                            <TextBlock Text="Send a message" Style="{StaticResource H2}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,12">
+                                <TextBlock Text="Send to" Style="{StaticResource Body}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                                <ComboBox x:Name="TextPeerList" DisplayMemberPath="Name" IsEnabled="False" MinWidth="210" Height="31"
+                                          SelectionChanged="TextPeerList_SelectionChanged" AutomationProperties.Name="Text destination"/>
+                            </StackPanel>
+                            <TextBox x:Name="TextComposer" MinHeight="104" MaxHeight="180" Padding="9" AcceptsReturn="True"
+                                     Background="#F4F7FA" BorderBrush="{StaticResource Line}" VerticalScrollBarVisibility="Auto"
+                                     TextWrapping="Wrap" TextChanged="TextComposer_Changed" AutomationProperties.Name="Text or link to send"/>
+                            <DockPanel Margin="0,10,0,0" LastChildFill="True">
+                                <Button x:Name="SendTextButton" Content="Send text" Style="{StaticResource PrimaryButton}"
+                                        DockPanel.Dock="Right" IsEnabled="False" Click="SendText_Click" Margin="10,0,0,0"/>
+                                <TextBlock x:Name="TextSendHint" Style="{StaticResource Body}" VerticalAlignment="Center"
+                                           Text="Turn on Ready on both devices to start."/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,14,0,0" MinHeight="135">
+                        <StackPanel>
+                            <TextBlock Text="Received text" Style="{StaticResource H2}"/>
+                            <TextBlock x:Name="EmptyMessages" Text="Links and notes from other devices appear here."
+                                       Style="{StaticResource Body}" Margin="0,6,0,0"/>
+                            <ItemsControl x:Name="MessageList" Margin="0,5,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#F4F7FA" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                                CornerRadius="9" Padding="11" Margin="0,6,0,0">
+                                            <StackPanel>
+                                                <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Teal}">
+                                                    <Run Text="From "/><Run Text="{Binding From, Mode=OneWay}"/>
+                                                </TextBlock>
+                                                <TextBox Text="{Binding Text, Mode=OneWay}" IsReadOnly="True" BorderThickness="0"
+                                                         Background="Transparent" Padding="0" Margin="0,6,0,0" MaxHeight="130"
+                                                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+                                                <Button Content="Copy text" Style="{StaticResource Button}" Click="CopyMessage_Click"
+                                                        HorizontalAlignment="Left" MinHeight="28" Padding="8,4" Margin="0,6,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel x:Name="DrivesPage" Visibility="Collapsed">
+                    <Border x:Name="SharePanel" Style="{StaticResource Card}" Padding="22">
+                        <StackPanel>
+                            <DockPanel>
+                                <Border Background="#DCF5EA" Width="44" Height="44" CornerRadius="12" Margin="0,0,13,0">
+                                    <Path Style="{StaticResource Icon}" Width="24" Height="24" Stroke="{StaticResource Teal}" Data="{StaticResource DriveIcon}"/>
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock Text="Share with another PC" Style="{StaticResource H2}"/>
+                                    <TextBlock Text="The other PC can browse and copy visible files. Originals stay unchanged." Style="{StaticResource Body}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Border Background="#F2F6FA" CornerRadius="10" Padding="16" Margin="0,18,0,16">
+                                <StackPanel>
+                                    <TextBlock x:Name="QuickPeer" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Text="Turn on Ready on both PCs"/>
+                                    <TextBlock x:Name="QuickTrust" Style="{StaticResource Body}" Margin="0,5,0,0"
+                                               Text="Use Nearline 1.5 or later on each Windows PC."/>
+                                </StackPanel>
+                            </Border>
+                            <DockPanel>
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                    <ComboBox x:Name="QuickDisk" MinWidth="80" Height="37" FontWeight="SemiBold" Margin="0,0,9,0"
+                                              Padding="10,4" VerticalContentAlignment="Center" SelectionChanged="QuickDisk_Changed"
+                                              AutomationProperties.Name="Drive to share in Nearline"/>
+                                    <Button x:Name="OfferButton" Style="{StaticResource PrimaryButton}" Content="Share C:" MinWidth="118" IsEnabled="False" Click="OfferDrive_Click"/>
+                                </StackPanel>
+                                <TextBlock x:Name="QuickCode" Style="{StaticResource Body}" TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            </DockPanel>
+                            <TextBlock x:Name="SharingState" Style="{StaticResource Body}" Margin="0,14,0,0" Foreground="{StaticResource Teal}"
+                                       FontWeight="SemiBold" Text="Click Accept on the other PC. No Windows password needed." AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="BrowsePanel" Style="{StaticResource Card}" Padding="16" Visibility="Collapsed">
+                        <StackPanel>
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                    <Button x:Name="OpenExplorerButton" Style="{StaticResource PrimaryButton}" Content="Open in Explorer" Click="Explorer_Click" Padding="11,6"/>
+                                    <Button Style="{StaticResource Button}" Content="Disconnect" Click="LeaveDrive_Click" Padding="10,6" Margin="7,0,0,0"/>
+                                </StackPanel>
+                                <Border DockPanel.Dock="Left" CornerRadius="10" Background="#E2F7EF" Margin="0,0,12,0" Width="46" Height="46" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource Icon}" Width="24" Height="24" Stroke="{StaticResource Teal}" Data="{StaticResource DriveIcon}"/>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="RemoteTitle" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <ProgressBar x:Name="CapacityBar" Visibility="Collapsed" Height="5" Background="#E0EAF0" BorderThickness="0" MaxWidth="330"
+                                                 HorizontalAlignment="Left" Width="203" Margin="0,5,0,4" Foreground="#248BB8"/>
+                                    <TextBlock x:Name="CapacityLabel" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" Text="Read-only"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock x:Name="MountNote" Style="{StaticResource Body}" Foreground="#236B58" Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap"/>
+                            <DockPanel Margin="0,12,0,9" x:Name="BrowseTools">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                    <Button x:Name="BackButton" Style="{StaticResource Button}" Click="Back_Click" Padding="7,4" MinHeight="32" Width="34"
+                                            ToolTip="Back  (Alt + Left)" AutomationProperties.Name="Back">
+                                        <Path Style="{StaticResource Icon}" Data="M13,4 L5,12 L13,20 M5,12 H21" Width="15" Height="15"/>
+                                    </Button>
+                                    <Button x:Name="ForwardButton" Style="{StaticResource Button}" Click="Forward_Click" Padding="7,4" MinHeight="32" Width="34" Margin="4,0,0,0"
+                                            ToolTip="Forward  (Alt + Right)" AutomationProperties.Name="Forward">
+                                        <Path Style="{StaticResource Icon}" Data="M11,4 L19,12 L11,20 M3,12 H19" Width="15" Height="15"/>
+                                    </Button>
+                                    <Button x:Name="UpButton" Style="{StaticResource Button}" Click="Parent_Click" MinHeight="32" Padding="7,4" Width="34" Margin="4,0,0,0"
+                                            ToolTip="Parent folder  (Alt + Up)" AutomationProperties.Name="Up">
+                                        <Path Style="{StaticResource Icon}" Data="M4,12 L12,4 L20,12 M12,4 V20" Width="15" Height="15"/>
+                                    </Button>
+                                </StackPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Button}" Click="BrowseRefresh_Click" Width="34" MinHeight="32" Padding="7,4"
+                                        ToolTip="Refresh  (F5)" AutomationProperties.Name="Refresh">
+                                    <Path Style="{StaticResource Icon}" Data="M20,10 A8,8 0 1 0 20,15 M20,4 V10 H14" Width="16" Height="16"/>
+                                </Button>
+                                <Border CornerRadius="7" Background="#F2F6F9" BorderBrush="#E3EBEF" BorderThickness="1" Margin="7,0" Padding="6,0">
+                                    <ScrollViewer x:Name="CrumbScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
+                                        <StackPanel x:Name="Crumbs" Orientation="Horizontal"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </DockPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <Button DockPanel.Dock="Left" Style="{StaticResource Button}" Content="Drive root" Click="Root_Click" Padding="9,4" MinHeight="30"/>
+                                <Button DockPanel.Dock="Left" Style="{StaticResource Button}" Content="User folder" Click="Profile_Click" Padding="9,4" Margin="6,0,9,0" MinHeight="30"/>
+                                <Border CornerRadius="7" Background="#F5F8FA" BorderBrush="#E3EBEF" BorderThickness="1" Padding="9,0">
+                                    <DockPanel>
+                                        <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="M16,10 A6,6 0 1 1 4,10 A6,6 0 1 1 16,10 M15,15 L21,21" Width="14" Height="14" Margin="0,0,8,0"/>
+                                        <Grid>
+                                            <TextBlock x:Name="FilterPrompt" Text="Filter this folder   ·   Ctrl + F" VerticalAlignment="Center" Style="{StaticResource Small}" IsHitTestVisible="False"/>
+                                            <TextBox x:Name="RemoteFilter" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center"
+                                                     AutomationProperties.Name="Filter this folder" TextChanged="FilterChanged" FontSize="13"/>
+                                        </Grid>
+                                    </DockPanel>
+                                </Border>
+                            </DockPanel>
+                            <Border Background="#F2F6F9" CornerRadius="7,7,0,0" Padding="12,6,22,6">
+                                <DockPanel>
+                                    <TextBlock Text="Size" DockPanel.Dock="Right" Width="87" TextAlignment="Right" FontWeight="SemiBold" Style="{StaticResource Small}"/>
+                                    <TextBlock Text="Modified" DockPanel.Dock="Right" Width="133" FontWeight="SemiBold" Style="{StaticResource Small}"/>
+                                    <TextBlock Text="Name" FontWeight="SemiBold" Style="{StaticResource Small}"/>
+                                </DockPanel>
+                            </Border>
+                            <Grid>
+                                <ListBox x:Name="RemoteFiles" Height="235" Background="White" BorderThickness="1" BorderBrush="#E4EBF0" SelectionMode="Extended"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" Padding="2" VirtualizingPanel.VirtualizationMode="Recycling"
+                                         MouseDoubleClick="RemoteFiles_Open" KeyDown="RemoteFiles_KeyDown" SelectionChanged="RemoteFiles_Changed"
+                                         AutomationProperties.Name="Files on the sharing PC">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border x:Name="ItemBox" Background="Transparent" Padding="8,7" CornerRadius="5" BorderThickness="1" BorderBrush="Transparent">
+                                                            <ContentPresenter/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ItemBox" Property="Background" Value="#F2F7F8"/></Trigger>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="ItemBox" Property="Background" Value="#E2F6ED"/>
+                                                                <Setter TargetName="ItemBox" Property="BorderBrush" Value="#A4DEC9"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel>
+                                                <Path DockPanel.Dock="Left" Margin="0,0,10,0">
+                                                    <Path.Style>
+                                                        <Style TargetType="Path" BasedOn="{StaticResource Icon}">
+                                                            <Setter Property="Data" Value="{StaticResource FileIcon}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Folder}" Value="True">
+                                                                    <Setter Property="Data" Value="{StaticResource FolderIcon}"/>
+                                                                    <Setter Property="Fill" Value="#FFDE8B"/>
+                                                                    <Setter Property="Stroke" Value="#BE8828"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Path.Style>
+                                                </Path>
+                                                <TextBlock Text="{Binding DisplaySize}" Style="{StaticResource Small}" DockPanel.Dock="Right" Width="87" TextAlignment="Right" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding DisplayDate}" Style="{StaticResource Small}" DockPanel.Dock="Right" Width="133" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13" Margin="0,0,9,0"/>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock x:Name="BrowseEmpty" Style="{StaticResource Body}" Text="Opening…" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
+                            </Grid>
+                            <DockPanel Margin="0,11,0,0">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Button}" Content="Received files" Click="OpenFolder_Click" ToolTip="Open receive folder" Margin="7,0,0,0"/>
+                                <Button DockPanel.Dock="Right" x:Name="CopyItemButton" Style="{StaticResource PrimaryButton}" Content="Copy to this PC" Click="CopyRemote_Click" IsEnabled="False"/>
+                                <Button x:Name="OpenItemButton" Style="{StaticResource Button}" Content="Open folder" Click="OpenRemote_Click" Margin="0,0,7,0" DockPanel.Dock="Right" IsEnabled="False"/>
+                                <TextBlock x:Name="RemoteCount" Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock x:Name="BrowseMessage" Style="{StaticResource Body}" Margin="0,7,0,0" FontSize="12" AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="QuickHelp" Background="#E4F3EF" CornerRadius="12" Padding="16" Margin="0,13,0,0">
+                        <StackPanel>
+                            <TextBlock Text="To receive a drive" Foreground="#18533F" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="ExplorerHelp" Text="Accept an invitation to browse in Nearline. Enable Explorer support once on the receiving PC for a drive letter."
+                                       Style="{StaticResource Body}" Foreground="#275A4A" Margin="0,5,0,0"/>
+                            <Button x:Name="EnableDriver" Content="Enable File Explorer drive" Style="{StaticResource Button}" HorizontalAlignment="Left"
+                                    Click="Explorer_Click" Margin="0,10,0,0" MinHeight="30" Padding="10,5"/>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="WindowsShareAlert" Margin="0,13,0,0" Padding="13" Background="#FFF3E2" CornerRadius="10" Visibility="Collapsed">
+                        <DockPanel>
+                            <Button Style="{StaticResource Button}" Content="Stop Windows share" DockPanel.Dock="Right" Click="ShareDrive_Click"
+                                    IsEnabled="{Binding IsEnabled,ElementName=ShareDriveButton}" Margin="10,0,0,0"/>
+                            <TextBlock x:Name="WindowsShareText" Style="{StaticResource Body}" Foreground="#733F17" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+                    <Expander x:Name="AdvancedDrives" Header="Advanced   ·   Windows drive mapping and sign-in" Foreground="{StaticResource Ink}" Margin="0,15,0,0">
+                    <StackPanel Margin="0,12,0,0">
+                    <Border Style="{StaticResource Card}" Padding="20">
+                        <StackPanel>
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" Background="#E8F5F0" CornerRadius="12" Padding="10,4">
+                                    <TextBlock x:Name="HostedStatus" Text="Checking…" Foreground="{StaticResource Teal}" FontWeight="SemiBold" FontSize="12"/>
+                                </Border>
+                                <Path Style="{StaticResource Icon}" Width="20" Height="20" Stroke="{StaticResource Teal}" Data="{StaticResource DriveIcon}" Margin="0,0,10,0"/>
+                                <TextBlock Text="Share a drive on this PC" Style="{StaticResource H2}"/>
+                            </DockPanel>
+                            <TextBlock x:Name="HostHelp" Style="{StaticResource Body}" Margin="0,6,0,12"
+                                       Text="Allow reading, editing and deleting files with your Windows account. Protected files keep their permissions."/>
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,16,0">
+                                    <ComboBox x:Name="LocalDrivePicker" MinWidth="87" Height="36" FontWeight="SemiBold" FontSize="15"
+                                              Padding="11,4" VerticalContentAlignment="Center" AutomationProperties.Name="Local drive"/>
+                                    <Button x:Name="ShareDriveButton" Content="Share drive" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"
+                                            IsEnabled="False" Click="ShareDrive_Click"/>
+                                </StackPanel>
+                                <TextBlock x:Name="HostAddress" Style="{StaticResource Body}" VerticalAlignment="Center" TextAlignment="Right"/>
+                            </DockPanel>
+                            <TextBlock Text="Sharing continues when Nearline closes or goes offline. Use Stop sharing or restart Windows to end it."
+                                       Style="{StaticResource Body}" FontSize="12" Margin="0,11,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,13,0,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" x:Name="DriveRefresh" Style="{StaticResource Button}" Content="Refresh"
+                                        MinHeight="28" Padding="9,4" Click="DriveRefresh_Click"/>
+                                <Path Style="{StaticResource Icon}" Width="20" Height="20" Stroke="{StaticResource Teal}" Data="{StaticResource PcIcon}" Margin="0,0,10,0"/>
+                                <TextBlock Text="Open the other PC’s drive" Style="{StaticResource H2}"/>
+                            </DockPanel>
+                            <TextBlock x:Name="MapHelp" Style="{StaticResource Body}" Margin="0,6,0,12"
+                                       Text="Share a drive on the other PC first. Verify its IP address before connecting."/>
+                            <StackPanel x:Name="MapControls">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" x:Name="MapButton" Style="{StaticResource PrimaryButton}" Margin="9,0,0,0"
+                                            Content="Map drive" Click="Map_Click" IsEnabled="False"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="Other PC" Style="{StaticResource Body}" Margin="0,0,11,0" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="DriveAddress" FontSize="15" MaxLength="15" VerticalContentAlignment="Center"
+                                             AutomationProperties.Name="Other PC IPv4 address" Padding="10,4" Background="#F5F8FA"
+                                             BorderBrush="{StaticResource Line}" TextChanged="DriveAddress_Changed"/>
+                                </DockPanel>
+                                <CheckBox x:Name="PromptAccount" Margin="1,12,0,0" FontSize="13" Foreground="{StaticResource Muted}"
+                                          Content="Ask for sign-in with a different Windows account"/>
+                            </StackPanel>
+                            <StackPanel x:Name="MappedControls" Orientation="Horizontal" Visibility="Collapsed">
+                                <Button Style="{StaticResource PrimaryButton}" Content="Open in Explorer" Click="OpenDrive_Click"/>
+                                <Button Style="{StaticResource Button}" Content="Disconnect" Margin="9,0,0,0" Click="Disconnect_Click"/>
+                            </StackPanel>
+                            <TextBlock x:Name="DriveResult" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,11,0,0"
+                                       Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="#E4F3EF" CornerRadius="13" Padding="17,14" Margin="0,13,0,0">
+                        <StackPanel>
+                            <TextBlock Foreground="#18533F" FontWeight="SemiBold" Text="First connection on your home network"/>
+                            <TextBlock Foreground="#275A4A" Style="{StaticResource Body}" Margin="0,5,0,10"
+                                       Text="On the sharing PC, set your trusted Wi-Fi to Private. In Advanced sharing settings, turn on File and printer sharing for Private networks. Keep password protection on."/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource Button}" Content="Network settings" Click="OpenNetwork_Click" Padding="11,5" MinHeight="30"/>
+                                <Button Style="{StaticResource Button}" Content="Sharing settings" Click="OpenSharing_Click" Padding="11,5" MinHeight="30" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    </StackPanel>
+                    </Expander>
+                </StackPanel>
+                <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
+                    <Border Style="{StaticResource Card}" Padding="20">
+                        <StackPanel>
+                            <TextBlock Text="Receive folder" Style="{StaticResource H2}"/>
+                            <TextBlock Text="Nearline saves incoming files here and keeps both copies when names match."
+                                       Style="{StaticResource Body}" Margin="0,4,0,13"/>
+                            <Border Background="#F1F5F9" CornerRadius="8" Padding="11">
+                                <TextBlock x:Name="SettingsFolder" TextWrapping="Wrap"/>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button Content="Change folder" Style="{StaticResource PrimaryButton}" Click="ChangeFolder_Click"/>
+                                <Button Content="Open folder" Style="{StaticResource Button}" Margin="8,0,0,0" Click="OpenFolder_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,14,0,0">
+                        <StackPanel>
+                            <TextBlock Text="This PC on the network" Style="{StaticResource H2}"/>
+                            <TextBlock Text="Use this address in Connect by IP on the other PC if discovery is unavailable."
+                                       Style="{StaticResource Body}" Margin="0,4,0,13"/>
+                            <TextBlock x:Name="SettingsAddress" FontSize="18" FontWeight="SemiBold"/>
+                            <Button x:Name="CopyAddressButton" Content="Copy IP address" Style="{StaticResource Button}"
+                                    HorizontalAlignment="Left" Margin="0,11,0,0" Click="CopyAddress_Click"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="#E7F5EF" CornerRadius="10" Padding="14" Margin="0,14,0,0">
+                        <DockPanel LastChildFill="True">
+                            <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource WifiIcon}" Stroke="{StaticResource Teal}" Margin="0,0,10,0"/>
+                            <TextBlock Text="Use Ready on a trusted home network. PCs on that network can send files while Ready is on."
+                                       Foreground="#275A4A" Style="{StaticResource Body}"/>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+        </DockPanel>
+    </Grid>
+</Window>

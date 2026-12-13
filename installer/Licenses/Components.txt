@@ -1,0 +1,19 @@
+Nearline Explorer support
+-------------------------
+Dokan for Windows v2.3.1.1000, unmodified x64 release installer.
+Distribution and corresponding upstream source
+https://github.com/dokan-dev/dokany/releases/tag/v2.3.1.1000
+https://github.com/dokan-dev/dokany/tree/v2.3.1.1000
+https://github.com/dokan-dev/dokany/archive/refs/tags/v2.3.1.1000.zip
+See Dokan-LGPL.txt, GPL-3.0.txt and Dokan-MIT.txt.
+
+DokanNet 2.3.0.3 from https://www.nuget.org/packages/DokanNet/2.3.0.3
+See DokanNet.txt. Copyright (C) 2025, the DokanNet contributors.
+
+LTRData.Extensions and LTRData.Extensions.Native 1.0.19
+https://github.com/LTRData/Library/tree/ee571f7dd845d6de5669dc959acf61e765e6526b
+See LTRData.txt.
+
+Nearline uses Dokan through its published interfaces. The driver is a
+separate system component. It can be upgraded or removed independently
+using Windows Installed apps. No changes to the driver are included.

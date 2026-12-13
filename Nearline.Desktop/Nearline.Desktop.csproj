@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Nearline</AssemblyName>
+    <Product>Nearline</Product>
+    <Description>Direct file transfers between Windows PCs.</Description>
+    <Version>1.6.0</Version>
+    <ApplicationIcon>Nearline.ico</ApplicationIcon>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Nearline.Core\Nearline.Core.csproj" />
+    <PackageReference Include="DokanNet" Version="2.3.0.3" />
+  </ItemGroup>
+</Project>

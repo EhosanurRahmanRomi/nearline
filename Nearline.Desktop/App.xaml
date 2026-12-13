@@ -1,0 +1,131 @@
+<Application x:Class="Nearline.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <SolidColorBrush x:Key="Ink" Color="#142238"/>
+        <SolidColorBrush x:Key="Muted" Color="#526278"/>
+        <SolidColorBrush x:Key="Line" Color="#DEE5ED"/>
+        <SolidColorBrush x:Key="Paper" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="Canvas" Color="#F3F6FA"/>
+        <SolidColorBrush x:Key="Mint" Color="#A8F2D2"/>
+        <SolidColorBrush x:Key="Teal" Color="#137958"/>
+        <SolidColorBrush x:Key="Error" Color="#9C342B"/>
+        <SolidColorBrush x:Key="Sidebar" Color="#111E31"/>
+
+        <Geometry x:Key="LogoIcon">M2,7 H22 M17,2 L22,7 17,12 M22,17 H2 M7,12 L2,17 7,22</Geometry>
+        <Geometry x:Key="TransferIcon">M4,8 H20 M16,4 L20,8 16,12 M20,16 H4 M8,12 L4,16 8,20</Geometry>
+        <Geometry x:Key="SettingsIcon">M3,6 H21 M3,12 H21 M3,18 H21 M8,3 V9 M16,9 V15 M11,15 V21</Geometry>
+        <Geometry x:Key="PcIcon">M3,4 H21 V16 H3 Z M12,16 V20 M8,20 H16</Geometry>
+        <Geometry x:Key="DriveIcon">M2,13 L5,5 H19 L22,13 V19 H2 Z M2,13 H22 M6,16 H6.5 M10,16 H10.5</Geometry>
+        <Geometry x:Key="UploadIcon">M12,16 V4 M7,9 L12,4 17,9 M4,15 V20 H20 V15</Geometry>
+        <Geometry x:Key="FolderIcon">M3,20 V5 H10 L12,8 H21 V20 Z</Geometry>
+        <Geometry x:Key="ArrowIcon">M5,12 H19 M13,6 L19,12 13,18</Geometry>
+        <Geometry x:Key="ReceiveIcon">M12,4 V15 M7,10 L12,15 17,10 M4,16 V20 H20 V16</Geometry>
+        <Geometry x:Key="ActivityIcon">M4,19 H21 M5,14 L9,10 13,13 19,6 M15,6 H19 V10</Geometry>
+        <Geometry x:Key="PowerIcon">M12,3 V11 M6.5,5.5 A8,8 0 1 0 17.5,5.5</Geometry>
+        <Geometry x:Key="PlusIcon">M5,12 H19 M12,5 V19</Geometry>
+        <Geometry x:Key="FileIcon">M6,3 H14 L19,8 V21 H6 Z M14,3 V8 H19 M9,13 H16 M9,17 H16</Geometry>
+        <Geometry x:Key="WifiIcon">M2,8 Q12,0 22,8 M5,12 Q12,6 19,12 M8,16 Q12,12 16,16 M12,20 H12.1</Geometry>
+        <Geometry x:Key="ExternalIcon">M13,5 H19 V11 M19,5 L10,14 M9,5 H5 V19 H19 V15</Geometry>
+
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource Paper}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="16"/>
+        </Style>
+        <Style x:Key="H2" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="19"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        </Style>
+        <Style x:Key="Small" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+        </Style>
+        <Style x:Key="Body" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Icon" TargetType="Path">
+            <Setter Property="Width" Value="18"/>
+            <Setter Property="Height" Value="18"/>
+            <Setter Property="Stretch" Value="Uniform"/>
+            <Setter Property="Stroke" Value="{StaticResource Muted}"/>
+            <Setter Property="StrokeThickness" Value="1.65"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+        </Style>
+        <Style x:Key="Button" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="13,8"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.78"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.65"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#28836A"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.46"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource Button}">
+            <Setter Property="Background" Value="{StaticResource Mint}"/>
+            <Setter Property="BorderBrush" Value="#87DAB6"/>
+            <Setter Property="Foreground" Value="#103F31"/>
+        </Style>
+        <Style x:Key="Navigation" TargetType="RadioButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#B7C6D8"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="Transparent"
+                                BorderThickness="1" Padding="12,11" CornerRadius="9">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="#1B2B41"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="#21344C"/>
+                                <Setter Property="Foreground" Value="#CFF8E6"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#81D4B0"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Application.Resources>
+</Application>
