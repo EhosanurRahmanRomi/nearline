@@ -88,7 +88,7 @@ public partial class MainWindow
     {
         EnableDriver.Visibility=ExplorerDrive.Installed ? Visibility.Collapsed : Visibility.Visible;
         ExplorerHelp.Text=ExplorerDrive.Installed ?
-            "Accept a drive from a PC running Nearline 1.6 to see it in This PC. The drive disconnects when sharing stops or either app goes offline." :
+            "Accept a drive from a PC running Nearline 1.6 or later to see it in This PC. The drive disconnects when sharing stops or either app goes offline." :
             "Enable Explorer support once on the receiving PC. Windows will ask to install the signed Dokan driver. You can also browse inside Nearline.";
     }
 

@@ -48,6 +48,15 @@
                         <TextBlock x:Name="DriveLabel" Text="Drives" VerticalAlignment="Center"/>
                     </StackPanel>
                 </RadioButton>
+                <RadioButton x:Name="ExtremeNav" Style="{StaticResource Navigation}" GroupName="Pages"
+                             Click="ExtremeNav_Click" Margin="0,5,0,0" AutomationProperties.Name="Extreme mode">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Icon}" Stroke="#9EDFC6" Margin="0,0,11,0"
+                              Data="M14,2 L4,14 L11,14 L10,22 L20,10 L13,10 Z"/>
+                        <TextBlock Text="Extreme mode" VerticalAlignment="Center"/>
+                        <Ellipse x:Name="ExtremeDot" Width="7" Height="7" Fill="#89ECC4" Margin="9,0,0,0" Visibility="Collapsed"/>
+                    </StackPanel>
+                </RadioButton>
                 <RadioButton x:Name="SettingsNav" Style="{StaticResource Navigation}" GroupName="Pages"
                              Click="SettingsNav_Click" Margin="0,5,0,0" AutomationProperties.Name="Settings">
                     <StackPanel Orientation="Horizontal">
@@ -123,8 +132,17 @@
                                 <TextBlock x:Name="StatusText" Text="Offline" Foreground="#45566C" FontSize="12" FontWeight="SemiBold"/>
                             </StackPanel>
                         </Border>
-                        <Button x:Name="ReadyButton" Style="{StaticResource PrimaryButton}" Padding="15,9" MinWidth="97"
+                        <Button x:Name="ReadyButton" Padding="15,9" MinWidth="97"
                                 Click="Ready_Click" AutomationProperties.Name="Go Ready">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChecked, ElementName=ExtremeNav}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource Icon}" Width="15" Height="15" Stroke="#205943"
                                       Data="{StaticResource PowerIcon}" Margin="0,0,8,0"/>
@@ -150,6 +168,165 @@
                     <TextBlock x:Name="Notice" TextWrapping="Wrap" Foreground="#733F17"
                                AutomationProperties.LiveSetting="Polite"/>
                 </Border>
+
+                <StackPanel x:Name="ExtremePage" Visibility="Collapsed">
+                    <Grid x:Name="ExtremeChoices">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" Padding="19">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel>
+                                    <Border Width="43" Height="43" CornerRadius="12" HorizontalAlignment="Left" Background="#DDF6EB">
+                                        <Path Style="{StaticResource Icon}" Width="23" Height="21" Data="{StaticResource WifiIcon}" Stroke="{StaticResource Teal}"/>
+                                    </Border>
+                                    <TextBlock Text="Host a hotspot" Style="{StaticResource H2}" Margin="0,13,0,5"/>
+                                    <TextBlock Text="Start a private Wi-Fi network and get a code for the second PC." Style="{StaticResource Body}" MinHeight="42"/>
+                                    <ComboBox x:Name="ExtremeBand" SelectedIndex="0" SelectionChanged="ExtremeBand_Changed"
+                                              FontSize="13" Margin="0,12,0,8" Height="40" AutomationProperties.Name="Hotspot type">
+                                        <ComboBox.Template>
+                                            <ControlTemplate TargetType="ComboBox">
+                                                <Grid>
+                                                    <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                                        <ToggleButton.Template>
+                                                            <ControlTemplate TargetType="ToggleButton">
+                                                                <Border x:Name="Box" Background="#F6F9FC" BorderBrush="#BDCADA" BorderThickness="1" CornerRadius="8"/>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="Box" Property="Background" Value="#EAF1F7"/>
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </ToggleButton.Template>
+                                                    </ToggleButton>
+                                                    <ContentPresenter Margin="12,0,30,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                                                      Content="{TemplateBinding SelectionBoxItem}"/>
+                                                    <Path Style="{StaticResource Icon}" Width="10" Height="5" HorizontalAlignment="Right"
+                                                          Margin="0,0,14,0" Data="M0,0 L5,5 L10,0" IsHitTestVisible="False"/>
+                                                    <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"
+                                                           IsOpen="{TemplateBinding IsDropDownOpen}">
+                                                        <Border Background="White" BorderBrush="#BDCADA" BorderThickness="1" Padding="4" CornerRadius="8"
+                                                                MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                                            <ItemsPresenter/>
+                                                        </Border>
+                                                    </Popup>
+                                                </Grid>
+                                            </ControlTemplate>
+                                        </ComboBox.Template>
+                                        <ComboBox.ItemContainerStyle>
+                                            <Style TargetType="ComboBoxItem">
+                                                <Setter Property="Padding" Value="8"/>
+                                            </Style>
+                                        </ComboBox.ItemContainerStyle>
+                                        <ComboBoxItem Content="5 GHz  ·  Mobile hotspot"/>
+                                        <ComboBoxItem Content="Offline  ·  Wi-Fi Direct"/>
+                                        <ComboBoxItem Content="Existing hotspot"/>
+                                    </ComboBox>
+                                    <TextBlock x:Name="BandNote" Style="{StaticResource Body}" FontSize="12" Margin="0,0,0,16"
+                                               Text="Prioritizes the hotspot and shares internet. Requires Windows 11 24H2 or later."/>
+                                </StackPanel>
+                                <Button Grid.Row="1" x:Name="ExtremeHost" Style="{StaticResource PrimaryButton}" Click="ExtremeHost_Click" Content="Turn on hotspot" MinHeight="40"/>
+                            </Grid>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Card}" Padding="19">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel>
+                                    <Border Width="43" Height="43" CornerRadius="12" HorizontalAlignment="Left" Background="#E7EFFC">
+                                        <Path Style="{StaticResource Icon}" Width="23" Height="20" Data="{StaticResource PcIcon}" Stroke="#295997"/>
+                                    </Border>
+                                    <TextBlock Text="Connect with Wi-Fi" Style="{StaticResource H2}" Margin="0,13,0,5" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Enter the code on the host screen. This PC will switch Wi-Fi networks." Style="{StaticResource Body}" MinHeight="42"/>
+                                    <Grid Margin="0,12,0,11">
+                                        <Border Background="#F6F9FC" BorderBrush="#BDCADA" BorderThickness="1" CornerRadius="8">
+                                            <TextBox x:Name="ExtremeCodeInput" FontSize="17" FontFamily="Consolas" CharacterCasing="Upper" Padding="9,0"
+                                                     Background="Transparent" Height="38" VerticalContentAlignment="Center" BorderThickness="0"
+                                                     MaxLength="24" KeyDown="ExtremeCode_KeyDown" AutomationProperties.Name="12-character hotspot code"/>
+                                        </Border>
+                                        <TextBlock Text="XXXX XXXX XXXX" FontFamily="Consolas" FontSize="17" Foreground="#8291A4" Margin="11,0,0,0"
+                                                   VerticalAlignment="Center" IsHitTestVisible="False">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Text, ElementName=ExtremeCodeInput}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                    <CheckBox x:Name="AlreadyJoined" Content="Use current Wi-Fi" FontSize="13" Margin="0,0,0,16"
+                                              ToolTip="Choose this after joining the host’s Wi-Fi in Windows."/>
+                                </StackPanel>
+                                <Button Grid.Row="1" Style="{StaticResource Button}" Click="ExtremeJoin_Click" Content="Connect" MinHeight="40"
+                                        Background="#152940" Foreground="White" BorderBrush="#152940"/>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                    <Border x:Name="ExtremeActive" Visibility="Collapsed" Style="{StaticResource Card}" Padding="22" AutomationProperties.LiveSetting="Polite">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button x:Name="ExtremeEnd" Style="{StaticResource Button}" DockPanel.Dock="Right" Click="ExtremeEnd_Click"
+                                        Content="End session" Margin="12,0,0,0" VerticalAlignment="Top"/>
+                                <StackPanel>
+                                    <TextBlock x:Name="ExtremeTitle" Style="{StaticResource H2}" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="ExtremeSummary" Style="{StaticResource Body}" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <ProgressBar x:Name="ExtremeProgress" Height="4" Margin="0,16,0,0" IsIndeterminate="True" BorderThickness="0"
+                                         Background="#E8F0F3" Foreground="#179D78"/>
+                            <Border x:Name="CodePanel" Background="#EAF9F2" BorderBrush="#BDE6D5" BorderThickness="1" CornerRadius="12" Padding="18,15" Margin="0,18,0,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="CodeLabel" FontSize="13" Foreground="#21634E" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="ExtremeCode" FontSize="32" FontFamily="Consolas" FontWeight="Bold" Margin="0,7,0,3" Foreground="#114835"/>
+                                    <TextBlock x:Name="CodeHelp" Style="{StaticResource Body}" Foreground="#296650"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel x:Name="ExtremeActions" Visibility="Collapsed" Margin="0,17,0,0">
+                                <Border Background="#F3F7FA" Padding="15" CornerRadius="10">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Button}" Click="SpeedButton_Click"
+                                                IsEnabled="{Binding IsEnabled, ElementName=SpeedButton}" Content="{Binding Content, ElementName=SpeedButton}"/>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock x:Name="DirectRoute" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                                            <TextBlock Style="{StaticResource Body}" Text="{Binding Text, ElementName=SpeedSummary}" Margin="0,3,0,0"
+                                                       Visibility="{Binding Visibility, ElementName=SpeedSummary}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <WrapPanel Margin="0,14,0,0">
+                                    <Button Style="{StaticResource PrimaryButton}" Content="Send files" Click="ExtremeFiles_Click" Margin="0,4,9,0"/>
+                                    <Button Style="{StaticResource Button}" Content="Drives" Click="ExtremeDrives_Click" Margin="0,4,9,0"/>
+                                    <Button Style="{StaticResource Button}" Content="Share text" Click="ExtremeText_Click" Margin="0,4,0,0"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="19,16" Margin="0,14,0,0">
+                        <StackPanel>
+                            <CheckBox x:Name="DirectAccept" IsChecked="True" FontSize="14" FontWeight="SemiBold">
+                                <TextBlock Text="Automatically accept read-only drives from the paired PC" TextWrapping="Wrap"/>
+                            </CheckBox>
+                            <TextBlock Style="{StaticResource Body}" Margin="22,6,0,0"
+                                       Text="Only the paired PC can send you files and text. To share your own drive, open Drives and click Share C:."/>
+                        </StackPanel>
+                    </Border>
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button Style="{StaticResource Button}" FontSize="12" Content="Wi-Fi settings" Click="OpenWifi_Click" Margin="0,0,8,0"/>
+                        <Button Style="{StaticResource Button}" FontSize="12" Content="Hotspot settings" Click="OpenHotspot_Click"/>
+                    </WrapPanel>
+                </StackPanel>
 
                 <StackPanel x:Name="TransfersPage">
                     <Grid>

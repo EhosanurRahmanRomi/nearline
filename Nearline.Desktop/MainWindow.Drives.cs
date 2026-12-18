@@ -18,6 +18,7 @@ public partial class MainWindow
 
     private async void DrivesNav_Click(object sender, RoutedEventArgs e)
     {
+        ExtremePage.Visibility = Visibility.Collapsed;
         TransfersPage.Visibility = TextPage.Visibility = SettingsPage.Visibility = Visibility.Collapsed;
         DrivesPage.Visibility = Visibility.Visible;
         Heading.Text = "Network drives";
@@ -81,7 +82,7 @@ public partial class MainWindow
             QuickDisk.ItemsSource = locals;
             QuickDisk.SelectedItem = locals.Contains(disk) ? disk : locals.FirstOrDefault();
             UpdateSharePanel(PeerList.SelectedItem as Peer);
-            HostAddress.Text = $"This PC   {LanSession.LocalAddressLabel()}";
+            HostAddress.Text = $"This PC   {_session?.DirectAddress?.ToString() ?? LanSession.LocalAddressLabel()}";
             ShareDriveButton.Content = host ? "Stop sharing" : "Share drive";
             HostHelp.Text = state.Issue ?? (host
                 ? $"On your other PC, map the address below. If Windows asks, use the password for {user.Name}."

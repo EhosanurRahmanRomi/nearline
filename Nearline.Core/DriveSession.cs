@@ -46,6 +46,49 @@ public sealed class DriveReader
         return data;
     }
 
+    // Queue the next sequential reads before waiting for the first reply. The host
+    // sees ordinary 1.6 byte requests, and answers them in the same order.
+    public async Task<byte[][]> ReadWindowAsync(DriveItem item, long offset, int blockSize, int count)
+    {
+        if (count is < 1 or > 8 || blockSize is < 1 or > 524288 || offset < 0 ||
+            item.Size <= offset || item.Size - offset <= (count - 1) * blockSize)
+            throw new ArgumentOutOfRangeException(nameof(count));
+        await _request.WaitAsync(Token);
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+            timeout.CancelAfter(Wire.IdleLimit);
+            var result = new byte[count][];
+            string? failure = null;
+            try
+            {
+                for (int i = 0; i < count; i++)
+                    await Wire.WriteAsync(_stream, new DriveCommand("bytes", Node: item.Node,
+                        Offset: offset + i * blockSize, Length: blockSize, Modified: item.Modified), timeout.Token);
+
+                // Drain the entire window on file errors so the next directory
+                // operation cannot consume a pending byte response.
+                for (int i = 0; i < count; i++)
+                {
+                    timeout.CancelAfter(Wire.IdleLimit);
+                    var reply = await Wire.ReadAsync<DriveResponse>(_stream, timeout.Token);
+                    if (reply.Count != 0 || reply.Payload < 0 || reply.Payload > blockSize)
+                        throw new IOException("Invalid read-ahead response.");
+                    var data = new byte[reply.Payload];
+                    if (data.Length > 0) await _stream.ReadExactlyAsync(data, timeout.Token);
+                    failure ??= reply.Error;
+                    if (data.Length != Math.Min(blockSize, item.Size - offset - i * blockSize))
+                        failure ??= "File size changed during a read.";
+                    result[i] = data;
+                }
+            }
+            catch { Disconnect(); throw; }
+            if (failure is not null) throw new IOException(failure);
+            return result;
+        }
+        finally { _request.Release(); }
+    }
+
     public async Task<string> CopyNodeAsync(int node, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -230,7 +273,7 @@ public sealed partial class LanSession
             var label = Path.GetPathRoot(root)![..2];
             var catalog = new DriveCatalog(root, label);
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(_sessionToken, cancel);
-            using var client = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+            using var client = CreateConnection();
             stop.CancelAfter(ConnectLimit);
             // An authenticated direct hello also works when broadcasts are
             // received on only one laptop.

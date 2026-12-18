@@ -1,7 +1,7 @@
 #ifndef PublishDir
   #define PublishDir "..\publish"
 #endif
-#define ProductVersion "1.6.0"
+#define ProductVersion "1.7.0"
 
 [Setup]
 AppId={{6EBA1C38-984D-448C-A6AB-CA3387650686}

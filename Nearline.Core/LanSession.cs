@@ -38,7 +38,23 @@ public sealed partial class LanSession : IAsyncDisposable
     private readonly Task _acceptLoop;
     private readonly Task _discoveryLoop;
     private readonly Task _announceLoop;
-    private LanAddress[] _networks = LanAddress.Active();
+    private LanAddress[] _networks;
+    private readonly ExtremeLink? _direct;
+    public IPAddress? DirectAddress => _direct?.Local;
+    public bool IsPaired(Peer peer) => _direct?.Matches(peer.Fingerprint) == true && IsLocal(peer.Address);
+    private LanAddress[] Interfaces() => LanAddress.Active()
+        .Where(n => _direct is null || n.Address.Equals(_direct.Local)).ToArray();
+
+    private TcpClient CreateConnection()
+    {
+        var client = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+        try
+        {
+            if (_direct is not null) client.Client.Bind(new IPEndPoint(_direct.Local, 0));
+            return client;
+        }
+        catch { client.Dispose(); throw; }
+    }
 
     public string Fingerprint { get; }
     public NetworkLink? LinkTo(Peer peer) =>
@@ -59,8 +75,15 @@ public sealed partial class LanSession : IAsyncDisposable
     public void SetReceiveFolder(string path) => Volatile.Write(ref _folder, path);
 
     public LanSession(string device, string folder, X509Certificate2 certificate, IPAddress? listen = null,
-        int port = Port, bool discovery = true)
+        int port = Port, bool discovery = true, ExtremeLink? direct = null)
     {
+        _direct = direct;
+        _networks = Interfaces();
+        if (direct is not null)
+        {
+            listen = direct.Local;
+            discovery = false;
+        }
         _device = Wire.DeviceName(device);
         _folder = folder;
         _certificate = certificate;
@@ -109,6 +132,8 @@ public sealed partial class LanSession : IAsyncDisposable
 
     public async Task<Peer> ConnectAsync(IPAddress address, int port = Port)
     {
+        if (_direct is not null)
+            throw new IOException("Exit Extreme mode before connecting by IP.");
         if (!IsLocal(address) || (!_localTest && Volatile.Read(ref _networks).Any(network => network.Address.Equals(address))))
             throw new IOException("Enter the other PC’s IPv4 address on this local network.");
         var peer = await ProbeAsync(address, port, _sessionToken);
@@ -130,7 +155,7 @@ public sealed partial class LanSession : IAsyncDisposable
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_sessionToken, cancellationToken);
         timeout.CancelAfter(ConnectLimit);
-        using var connection = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+        using var connection = CreateConnection();
         using var input = plan is null ? File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read,
             FileOptions.Asynchronous | FileOptions.SequentialScan) : null;
         var length = plan?.Size ?? RandomAccess.GetLength(input!);
@@ -194,7 +219,7 @@ public sealed partial class LanSession : IAsyncDisposable
 
     private async Task<Channel> OpenChannelAsync(Peer peer, Request request, CancellationToken token)
     {
-        var client = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+        var client = CreateConnection();
         SslStream? stream = null;
         try
         {
@@ -235,7 +260,7 @@ public sealed partial class LanSession : IAsyncDisposable
         if (bytes.Length is 0 or > TextLimit) throw new IOException("Share up to 32 KB of text at a time.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_sessionToken, cancellationToken);
         timeout.CancelAfter(ConnectLimit);
-        using var connection = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+        using var connection = CreateConnection();
         await connection.ConnectAsync(peer.Address, peer.Port, timeout.Token);
         await using var tls = CreateClientStream(connection, peer.Fingerprint);
         await AuthenticateClientAsync(tls, timeout.Token);
@@ -247,7 +272,8 @@ public sealed partial class LanSession : IAsyncDisposable
 
     private SslStream CreateClientStream(TcpClient connection, string? expectedFingerprint) => new(connection.GetStream(),
         leaveInnerStreamOpen: false, (sender, certificate, chain, errors) => certificate is not null &&
-            (expectedFingerprint is null || DeviceIdentity.Fingerprint(certificate) == expectedFingerprint),
+            (expectedFingerprint is null || (DeviceIdentity.Fingerprint(certificate) == expectedFingerprint &&
+                (_direct is null || _direct.Matches(expectedFingerprint)))),
         (sender, host, local, remote, issuers) => _certificate);
 
     private Task AuthenticateClientAsync(SslStream tls, CancellationToken token) => tls.AuthenticateAsClientAsync(
@@ -263,7 +289,7 @@ public sealed partial class LanSession : IAsyncDisposable
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(ConnectLimit);
-        using var connection = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+        using var connection = CreateConnection();
         await connection.ConnectAsync(address, port, timeout.Token);
         await using var tls = CreateClientStream(connection, null);
         await AuthenticateClientAsync(tls, timeout.Token);
@@ -271,9 +297,14 @@ public sealed partial class LanSession : IAsyncDisposable
         if (remote is null) throw new IOException("The other app did not provide a device identity.");
         var fingerprint = DeviceIdentity.Fingerprint(remote);
         if (fingerprint == Fingerprint) throw new IOException("That address belongs to this PC.");
-        await Wire.WriteAsync(tls, new Request(Wire.Version, "hello", _device, Size: _port), timeout.Token);
+        var hello = _direct is null ? new Request(Wire.Version, "hello", _device, Size: _port) :
+            new Request(Wire.Version, "extreme-1", _device, Size: _port,
+                JoinId: _direct.Proof("join", Fingerprint, fingerprint));
+        await Wire.WriteAsync(tls, hello, timeout.Token);
         var reply = await Wire.ReadAsync<Reply>(tls, timeout.Token);
         EnsureAccepted(reply);
+        if (_direct is not null && !_direct.Verify(reply.JoinId, "host", fingerprint, Fingerprint))
+            throw new AuthenticationException("The hotspot code did not match.");
         return Observe(fingerprint, reply.Device, address, port);
     }
 
@@ -325,7 +356,23 @@ public sealed partial class LanSession : IAsyncDisposable
                     await Wire.WriteAsync(tls, new Reply(false, Error: "The devices cannot connect with these versions or identities."), timeout.Token);
                     return;
                 }
-                if (request.Action == "hello" && request.Size is > 0 and <= 65535)
+                if (_direct is not null && request.Action == "extreme-1")
+                {
+                    if (_direct.Host is not null || request.Size is < 1 or > 65535 ||
+                        !_direct.Verify(request.JoinId, "join", fingerprint, Fingerprint))
+                    {
+                        await Wire.WriteAsync(tls, new Reply(false, Error: "Check the code or restart the paired session."), timeout.Token);
+                        return;
+                    }
+                    Observe(fingerprint, request.Device, from, (int)request.Size);
+                    await Wire.WriteAsync(tls, new Reply(true, Device: _device,
+                        JoinId: _direct.Proof("host", Fingerprint, fingerprint)), timeout.Token);
+                }
+                else if (_direct is not null && !_direct.Matches(fingerprint))
+                {
+                    await Wire.WriteAsync(tls, new Reply(false, Error: "Pair with this hotspot first."), timeout.Token);
+                }
+                else if (request.Action == "hello" && request.Size is > 0 and <= 65535)
                 {
                     Observe(fingerprint, request.Device, from, (int)request.Size);
                     await Wire.WriteAsync(tls, new Reply(true, Device: _device), timeout.Token);
@@ -507,7 +554,12 @@ public sealed partial class LanSession : IAsyncDisposable
         {
             do
             {
-                Volatile.Write(ref _networks, LanAddress.Active());
+                Volatile.Write(ref _networks, Interfaces());
+                if (_direct?.Host is { } host && IsLocal(host))
+                {
+                    try { await ProbeAsync(host, _direct.HostPort, _sessionToken); }
+                    catch (Exception error) when (IsConnectionFailure(error)) { }
+                }
                 await AnnounceAsync(true, _stop.Token);
                 if (++cycle % 3 == 0) await RefreshDirectPeersAsync();
             }
@@ -546,6 +598,7 @@ public sealed partial class LanSession : IAsyncDisposable
     }
 
     private bool IsLocal(IPAddress address) => address.AddressFamily == AddressFamily.InterNetwork &&
+        (_direct?.Host is null || _direct.Host.Equals(address)) &&
         (IPAddress.IsLoopback(address) ? _localTest : Volatile.Read(ref _networks).Any(network => network.Includes(address)));
 
     private static void EnsureAccepted(Reply reply)

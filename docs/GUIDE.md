@@ -2,6 +2,8 @@
 
 Nearline shares files and plain text directly between Windows PCs and Android phones on the same home network. The Windows x64 setup includes the .NET desktop runtime. The Android APK supports Android 10 and later.
 
+[Download Nearline](https://github.com/EhosanurRahmanRomi/nearline/releases/tag/v1.7.0) · [Connect two PCs with Extreme mode](#extreme-mode) · [Open a drive in Explorer](#see-the-other-pcs-drive-in-file-explorer) · [Test speed](#measure-your-network-speed)
+
 ## Send a file
 
 1. Install Nearline on both devices and connect them to the same home Wi-Fi.
@@ -14,6 +16,32 @@ Windows shows the current speed and estimated time left on each active transfer.
 Windows 1.2 and later use two encrypted connections for files starting at 32 MiB and up to four starting at 128 MiB. Each free connection takes the next block of the file. Nearline can also send to Windows 1.1 over two connections and to Windows 1.0 or Android 1.0 over one. The receiver publishes one file after all blocks arrive.
 
 Files arrive in the **Nearline** folder inside **Downloads** by default. Use **Change folder** in Nearline settings or in the Android **Receive folder** card to choose a different destination. A duplicate filename gets a suffix such as ` (1)`. You can send an installer or a standalone executable as a file.
+
+## Extreme mode
+
+Install the Windows 1.7 build on **both PCs**. Finish any transfers and disconnect shared drives first. Extreme mode takes the place of Ready for this session. Joining a hotspot can disconnect the second laptop from its usual Wi-Fi.
+
+![Extreme mode. The host controls are on the left and the code entry box is on the right.](screenshots/extreme.png)
+
+1. On one laptop open **Extreme mode**. Leave **5 GHz** selected and click **Turn on hotspot**. This uses [Windows per-session hotspot settings](https://learn.microsoft.com/en-us/uwp/api/windows.networking.networkoperators.networkoperatortetheringsessionaccesspointconfiguration?view=winrt-26100) on Windows 11 24H2 or later with compatible hardware. Windows shares the host’s internet connection and prioritizes the hotspot, which can affect the host’s usual Wi-Fi. The temporary settings leave the saved hotspot configuration intact.
+2. On the other laptop open **Extreme mode → Connect with Wi-Fi**, type the 12-character code shown on the first screen and click **Connect**. You can include spaces. Keep the code private. The host waits five minutes for the initial pairing.
+3. After pairing, either PC can send files, folders and text. For a drive, select **Drives → Share C:** on the PC holding the files. The paired PC accepts a read-only drive automatically unless you clear the checkbox in Extreme mode. Your own drive stays private until you explicitly share it. File Explorer integration requires Dokan on the receiver.
+4. Try **Test speed** once from each PC, one at a time. It compares one, two and four upload streams for large transfers. For a fair comparison, copy the same large file in each mode. Explorer uses separate, buffered reads. For bulk transfers try **Copy to this PC** or drag and drop. Actual speed depends on both adapters, distance, interference and storage.
+5. Use **Stop hotspot** or **End session** when done. Nearline stops a hotspot that it created. If Windows remains on a different Wi-Fi network, reconnect to your usual one in **Wi-Fi settings**.
+
+| Waiting for the second PC | Paired and ready to transfer |
+| --- | --- |
+| [![Example code shown on the host](screenshots/pairing.png)](screenshots/pairing.png) | [![Connected device, direct route and speed test](screenshots/connected.png)](screenshots/connected.png) |
+
+The pictures show sample data. Use the code on your own host screen. It also serves as the Wi-Fi password for a hotspot created by Nearline, so keep it out of screenshots and issue reports.
+
+### Other connection options
+
+- **Offline · Wi-Fi Direct** creates a local access point on compatible Windows adapters without sharing internet. Windows picks the band. Turn off Windows Mobile hotspot first. [Microsoft Wi-Fi Direct desktop sample](https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/WiFiDirectLegacyAP)
+- **Existing hotspot** uses Mobile hotspot already running on the host. On the other PC, join that network in Windows with its usual Wi-Fi password. Check **Use current Wi-Fi** in Nearline, enter the separate Nearline code and click **Connect**. The hotspot stays on after Nearline exits.
+- If automatic Wi-Fi connection fails with a Nearline-created network, join the displayed network in Windows using the code without spaces as its password. Then check **Use current Wi-Fi**, enter the same code and click **Connect**. If pairing times out, check that Windows Firewall allows Nearline on the hotspot connection on both laptops.
+
+In Extreme mode, Nearline binds to the selected IPv4 interface and uses TCP 43871 without UDP discovery. The joining PC contacts the hotspot host. Both prove possession of the code using HMAC-SHA256 over the two TLS certificate fingerprints and a role label. Each side pins one peer for the session. Starting a new session generates a new code. Ordinary Ready mode still uses LAN discovery. Existing Windows SMB shares are managed separately.
 
 ## Send a folder
 
@@ -31,7 +59,7 @@ The **Devices** card shows the link rate Windows reports for the local adapter. 
 
 ## See the other PC's drive in File Explorer
 
-Install Nearline 1.6 on both Windows PCs. On the receiver leave **Enable a read-only drive in File Explorer** selected in Setup. Approve the signed Dokan installer once. If you skipped it, select **Drives → Enable File Explorer drive** on the receiver. No driver is required to offer a drive or browse in the app.
+Install Nearline 1.6 or later on both Windows PCs. On the receiver leave **Enable a read-only drive in File Explorer** selected in Setup. Approve the signed Dokan installer once. If you skipped it, select **Drives → Enable File Explorer drive** on the receiver. No driver is required to offer a drive or browse in the app.
 
 1. Select **Ready** on both laptops. On the laptop with the files, select **Drives**, confirm the recipient ID and click **Share C:**.
 2. Click **Accept** on the other laptop. Open **File Explorer → This PC → Devices and drives**. Your new disk appears as **Nearline C - computer name** with a free drive letter and a storage bar. **Open in Explorer** opens the folder you are browsing.
@@ -120,6 +148,6 @@ With Dokan installed, run `dotnet run --project DriveChecks/qa/MountChecks.cspro
 
 ## Network design
 
-Each Ready device sends IPv4 discovery beacons on UDP 43871 and listens for TLS connections on TCP 43871. Files use bounded streaming over TLS. Text uses the same encrypted connection and a length-bounded UTF-8 payload. The sender verifies the destination certificate against the discovered fingerprint. Discovery is unauthenticated, and Ready is intended for a trusted LAN. The receiver acknowledges delivery after closing the file and moving it into place. Manual IP discovery uses the same TCP listener.
+In ordinary Ready mode, each device sends IPv4 discovery beacons on UDP 43871 and listens for TLS connections on TCP 43871. Files use bounded streaming over TLS. Text uses the same encrypted connection and a length-bounded UTF-8 payload. The sender verifies the destination certificate against the discovered fingerprint. Discovery is unauthenticated, and Ready is intended for a trusted LAN. The receiver acknowledges delivery after closing the file and moving it into place. Manual IP discovery uses the same TCP listener. [Extreme mode](#extreme-mode) uses the temporary session code and a direct TCP connection instead of UDP discovery.
 
 [LocalSend protocol reference](https://github.com/localsend/protocol/blob/main/README.md) · [LocalSend Kotlin](https://github.com/mouse233/localsend-kotlin) · [Warpinator for Android](https://github.com/slowscript/warpinator-android) · [Android storage guidance](https://developer.android.com/training/data-storage/shared/documents-files) · [Microsoft .NET publishing guidance](https://learn.microsoft.com/en-us/dotnet/core/deploying/)

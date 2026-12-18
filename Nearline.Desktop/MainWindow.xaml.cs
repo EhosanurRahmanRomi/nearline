@@ -71,6 +71,7 @@ public partial class MainWindow : Window
         _refresh.Tick += (_, _) =>
         {
             RefreshPeers();
+            TickExtreme();
             TickExplorer();
             foreach (var row in _activity) row.Tick();
         };
@@ -93,7 +94,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task StartReadyAsync()
+    private async Task StartReadyAsync(ExtremeLink? direct = null)
     {
         ReadyLabel.Text = "Starting…";
         var folder = _folder;
@@ -104,7 +105,7 @@ public partial class MainWindow : Window
             var session = await Task.Run(() =>
             {
                 VerifyFolder(folder);
-                return new LanSession(_deviceName, folder, identity);
+                return new LanSession(_deviceName, folder, identity, direct: direct);
             });
             session.Receiving += file => Post(() => AddIncoming(file));
             session.ReceiveProgress += (file, count) => Post(() =>
@@ -112,7 +113,7 @@ public partial class MainWindow : Window
                 if (_receiving.TryGetValue(file.Id, out var row)) row.Advance(count);
             });
             session.ReceiveFinished += (file, saved, error) => Post(() => CompleteIncoming(file, saved, error));
-            session.TextReceived += message => Post(() => AddMessage(message));
+            session.TextReceived += message => Post(() => { if (_session == session) AddMessage(message); });
             HookDriveSharing(session);
             session.SetReceiveFolder(_folder);
             _outbound = new CancellationTokenSource();
@@ -132,7 +133,11 @@ public partial class MainWindow : Window
     private async Task StopReadyAsync()
     {
         var session = _session;
-        if (session is null) return;
+        if (session is null)
+        {
+            await ReleaseExtremeAsync();
+            return;
+        }
         EndDriveSharing();
         _session = null;
         _chosenFingerprint = null;
@@ -153,6 +158,7 @@ public partial class MainWindow : Window
             _outgoing.Clear();
             _outbound = null;
             outbound.Dispose();
+            await ReleaseExtremeAsync();
         }
     }
 
@@ -165,7 +171,7 @@ public partial class MainWindow : Window
             return;
         }
         if (_closedReady) return;
-        if (_session is null && _transition is null)
+        if (_session is null && _transition is null && _wifi is null)
         {
             _refresh.Stop();
             _identity?.Dispose();
@@ -174,6 +180,7 @@ public partial class MainWindow : Window
         e.Cancel = true;
         if (_closing) return;
         _closing = true;
+        _setupStop?.Cancel();
         _refresh.Stop();
         if (_transition is not null) await _transition;
         await StopReadyAsync();
@@ -187,11 +194,12 @@ public partial class MainWindow : Window
         var ready = _session is not null;
         ReadyLabel.Text = ready ? "Go offline" : "Ready";
         AutomationProperties.SetName(ReadyButton, ready ? "Go offline" : "Go Ready");
-        StatusText.Text = ready ? "Ready" : "Offline";
+        StatusText.Text = _session?.DirectAddress is not null ? "Extreme" : ready ? "Ready" : "Offline";
         StatusText.Foreground = ready ? ReadyColor : IdleColor;
         StatusDot.Fill = ready ? ReadyColor : IdleColor;
         StatusPill.Background = ready ? ReadyBackground : IdleBackground;
-        ConnectButton.IsEnabled = ready && !_connecting;
+        ConnectButton.IsEnabled = ready && !_connecting && _session?.DirectAddress is null;
+        ConnectButton.Visibility = _session?.DirectAddress is null ? Visibility.Visible : Visibility.Collapsed;
         UpdateAddress();
         RefreshPeers();
     }
@@ -223,17 +231,19 @@ public partial class MainWindow : Window
         DeviceCount.Text = $"{_visiblePeers.Length} ready";
         PeerList.Visibility = _visiblePeers.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         EmptyDevices.Visibility = _visiblePeers.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyDeviceText.Text = _session is null ? "Go Ready to find PCs." : "Finding ready PCs…";
+        EmptyDeviceText.Text = _session?.DirectAddress is not null ? "Pair in Extreme mode." :
+            _session is null ? "Go Ready to find PCs." : "Finding ready PCs…";
 
         ChooseFilesButton.IsEnabled = selected is not null;
         DropHint.Text = _session is null ? "Turn on Ready on both PCs to start." :
+            _session.DirectAddress is not null && _visiblePeers.Length == 0 ? "Open Extreme mode to finish pairing." :
             _visiblePeers.Length == 0 ? "Waiting for another PC to go Ready." :
             selected is null ? "Select a destination from Devices." : "Items send as soon as you drop them.";
         TargetName.Text = selected?.Name ?? (_visiblePeers.Length == 0 ? "No device selected" : "Choose a ready device");
         TargetName.ToolTip = selected?.Address.ToString();
         UpdateDriveAddress(selected);
         UpdateSharePanel(selected);
-        var link = selected is null ? null : _session?.LinkTo(selected);
+        var link = selected is null || _wifi?.Hosting == true ? null : _session?.LinkTo(selected);
         LinkSummary.Visibility = link?.BitsPerSecond > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (link is { BitsPerSecond: > 0 })
             LinkSummary.Text = $"{link.Type} link   ·   {link.BitsPerSecond / 1_000_000d:0.#} Mbps";
@@ -579,6 +589,7 @@ public partial class MainWindow : Window
 
     private void TransfersNav_Click(object sender, RoutedEventArgs e)
     {
+        ExtremePage.Visibility = Visibility.Collapsed;
         DrivesPage.Visibility = Visibility.Collapsed;
         MainScroll.ScrollToTop();
         Heading.Text = "File transfers";
@@ -590,6 +601,7 @@ public partial class MainWindow : Window
 
     private void TextNav_Click(object sender, RoutedEventArgs e)
     {
+        ExtremePage.Visibility = Visibility.Collapsed;
         DrivesPage.Visibility = Visibility.Collapsed;
         MainScroll.ScrollToTop();
         Heading.Text = "Share text";
@@ -603,6 +615,7 @@ public partial class MainWindow : Window
 
     private void SettingsNav_Click(object sender, RoutedEventArgs e)
     {
+        ExtremePage.Visibility = Visibility.Collapsed;
         DrivesPage.Visibility = Visibility.Collapsed;
         MainScroll.ScrollToTop();
         Heading.Text = "Settings";
@@ -615,7 +628,7 @@ public partial class MainWindow : Window
 
     private void UpdateAddress()
     {
-        var address = LanSession.LocalAddressLabel();
+        var address = _session?.DirectAddress?.ToString() ?? LanSession.LocalAddressLabel();
         LocalAddress.Text = address;
         SettingsAddress.Text = address;
         CopyAddressButton.IsEnabled = IPAddress.TryParse(address, out _);

@@ -64,6 +64,23 @@ internal class Program
             page.Measure(bounds);page.Arrange(new Rect(bounds));page.UpdateLayout();
         }
         void Check(bool ok,string msg){if(!ok)throw new Exception(msg);Console.WriteLine("PASS "+msg);}
+        var extreme=(RadioButton)w.FindName("ExtremeNav");
+        extreme.IsChecked=true;
+        extreme.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
+        var extent=new Size(850,650);
+        page.Measure(extent);page.Arrange(new Rect(extent));page.UpdateLayout();
+        Check(((FrameworkElement)w.FindName("ExtremePage")).Visibility==Visibility.Visible &&
+            ((CheckBox)w.FindName("DirectAccept")).IsChecked==true,"Extreme page and paired drive preference");
+        var band=(ComboBox)w.FindName("ExtremeBand");
+        band.SelectedIndex=2;
+        Check((string)((Button)w.FindName("ExtremeHost")).Content=="Use existing hotspot","existing hotspot option");
+        ((TextBox)w.FindName("ExtremeCodeInput")).Text="BAD";
+        Call("ExtremeJoin_Click",w,new RoutedEventArgs());
+        Check(Get("_wifi")==null && ((TextBlock)w.FindName("Notice")).Text.Contains("12"),"invalid code never changes Wi-Fi");
+        var home=(RadioButton)w.FindName("TransfersNav");
+        home.IsChecked=true;
+        home.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
+        Check(((FrameworkElement)w.FindName("ExtremePage")).Visibility==Visibility.Collapsed,"return from Extreme mode");
         var files=(ListBox)w.FindName("RemoteFiles");
         var filter=(TextBox)w.FindName("RemoteFilter");
         var back=(Button)w.FindName("BackButton");

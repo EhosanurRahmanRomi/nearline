@@ -99,3 +99,58 @@ try{await reading.CopyAsync(sub.Revision,sub.Items.Single(i=>i.Name=="binary.bin
 try{await third.WaitAsync(TimeSpan.FromSeconds(5));}catch(Exception e)when(e is IOException or OperationCanceledException){}
 await failed.Task.WaitAsync(TimeSpan.FromSeconds(5));
 Check(!File.Exists(Path.Combine(target,"binary (1).bin")),"disconnect cancels ongoing copy");
+
+var key=ExtremeLink.Generate();
+Check(ExtremeLink.Normalize($"{key[..4]}-{key[4..8]} {key[8..]}".ToLowerInvariant())==key,"normalized session code");
+try { ExtremeLink.Normalize("000000000000"); throw new Exception("bad key accepted"); }
+catch (ArgumentException) { Check(true,"invalid code rejected"); }
+var hostPort=NextPort();
+var hostRoot=Make("hotspot");
+var guestRoot=Make("guest");
+ExtremeLink ClientLink(string password) => new(password,IPAddress.Loopback,IPAddress.Loopback,hostPort);
+await using var hotspot=new LanSession("Host",hostRoot,ac,port:hostPort,direct:new ExtremeLink(key,IPAddress.Loopback));
+try { await c.ConnectAsync(IPAddress.Loopback,hostPort); throw new Exception("normal LAN discovery accepted"); }
+catch(IOException) { Check(true,"no ordinary LAN join in Extreme mode"); }
+await using (var wrong=new LanSession("Wrong",Make("wrong"),cc,port:NextPort(),direct:ClientLink(ExtremeLink.Generate())))
+{
+    await Task.Delay(1900,token);
+    Check(hotspot.Peers().Length==0 && wrong.Peers().Length==0,"wrong pairing code rejected");
+}
+await using var guest=new LanSession("Guest",guestRoot,bc,port:NextPort(),direct:ClientLink(key));
+while (hotspot.Peers().Length==0 || guest.Peers().Length==0) await Task.Delay(40,token);
+var hostPeer=guest.Peers().Single();
+var guestPeer=hotspot.Peers().Single();
+Check(hotspot.IsPaired(guestPeer) && guest.IsPaired(hostPeer),"mutual pairing on direct route");
+await using(var extra=new LanSession("Third",Make("extra"),cc,port:NextPort(),direct:ClientLink(key)))
+{
+    await Task.Delay(1700,token);
+    Check(extra.Peers().Length==0 && hotspot.Peers().Single().Fingerprint==guest.Fingerprint,"third PC cannot replace a paired device");
+}
+try { await c.SendTextAsync(hostPeer,"unpaired",token); throw new Exception("unpaired text received"); }
+catch(IOException) { Check(true,"unpaired sender blocked"); }
+var message=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+hotspot.TextReceived+=x=>message.TrySetResult(x.Text);
+await guest.SendTextAsync(hostPeer,"Nearline 🔗",token);
+Check(await message.Task.WaitAsync(token)=="Nearline 🔗","paired text arrival");
+var speed=await guest.TestSpeedAsync(hostPeer,_=>{},token);
+Check(speed.Samples.Select(s=>s.Streams).SequenceEqual(new[]{1,2,4}) && speed.Best.MegabytesPerSecond>0 &&
+    guest.LastSpeedTest(hostPeer)==speed,"paired speed test and stream selection");
+var sending=hotspot.SendAsync(guestPeer,testFile,_=>{},token);
+var returning=guest.SendFolderAsync(hostPeer,FolderPlan.Create(project,token),_=>{},token);
+await Task.WhenAll(sending,returning);
+Check(Hash(Path.Combine(guestRoot,sending.Result.SavedAs))==Hash(testFile) &&
+    Hash(Path.Combine(hostRoot,returning.Result.SavedAs,"binary.bin"))==Hash(testFile),"paired file and folder transfers in both directions");
+var directReader=new TaskCompletionSource<DriveReader>(TaskCreationOptions.RunContinuationsAsynchronously);
+guest.DriveOffered+=offer=>offer.Answer(guest.IsPaired(offer.Host));
+guest.DriveChanged+=(_,r)=>{if(r!=null)directReader.TrySetResult(r);};
+using var driveStop=CancellationTokenSource.CreateLinkedTokenSource(token);
+var sharing=hotspot.OfferDriveAsync(guestPeer,project,_=>{},driveStop.Token);
+var disk=await directReader.Task.WaitAsync(token);
+var contents=await disk.BrowseAsync("root");
+var file=contents.Items.Single(i=>i.Name=="binary.bin");
+var window=await disk.ReadWindowAsync(file,123,524288,8);
+Check(window.SelectMany(p=>p).SequenceEqual(File.ReadAllBytes(testFile).Skip(123).Take(8*524288)),"paired drive with pipelined reads");
+try { await disk.ReadWindowAsync(file with { Modified=file.Modified+1 },0,524288,8); throw new Exception("stale window accepted"); }
+catch(IOException) { Check((await disk.BrowseAsync("root")).Items.Length==contents.Items.Length,"directory browsing recovers after a stale window"); }
+driveStop.Cancel();
+try { await sharing; } catch(OperationCanceledException) {}

@@ -16,8 +16,12 @@ internal sealed class ExplorerDrive : IDokanOperations, IDisposable
     private readonly object _sync = new();
     private readonly Dictionary<int,(long At, DriveView View, Dictionary<string,DriveItem> Names)> _folders = [];
     private readonly Dictionary<(int Id,long Offset,long Version),byte[]> _blocks = [];
+    private readonly Queue<(int Id,long Offset,long Version)> _blockOrder = new();
     private readonly DriveItem _root = new(-1, "", true, 0, 1);
     private const int BlockSize = 512 * 1024;
+    private sealed record Window(int Node, long Version, long Start, int Count, Task<byte[][]> Data);
+    private Window? _next;
+    private (int Id, long Offset, long Version)? _previous;
     private long _capacity, _free;
     private readonly Dokan _dokan;
     private DokanInstance? _instance;
@@ -30,7 +34,7 @@ internal sealed class ExplorerDrive : IDokanOperations, IDisposable
     {
         if (letter is not [>= 'D' and <= 'Z', ':'] || DriveInfo.GetDrives().Any(d => d.Name.StartsWith(letter,StringComparison.OrdinalIgnoreCase)))
             throw new IOException("Choose another free drive letter.");
-        if (root.Node != 1 || !reader.Connected) throw new IOException("Update both PCs to Nearline 1.6 for Explorer access.");
+        if (root.Node != 1 || !reader.Connected) throw new IOException("Update both PCs to Nearline 1.6 or later for Explorer access.");
         _reader = reader;
         Letter = letter;
         _label = "Nearline " + reader.Offer.Label[0] + " - " +
@@ -160,6 +164,55 @@ internal sealed class ExplorerDrive : IDokanOperations, IDisposable
         catch { return DokanResult.AccessDenied; }
     }
 
+    private byte[] LoadBlock(DriveItem item, long start)
+    {
+        var key = (item.Node, start, item.Modified);
+        if (_blocks.TryGetValue(key, out var cached)) return cached;
+
+        var sequential = _previous == (item.Node, start - BlockSize, item.Modified);
+        long first;
+        byte[][] data;
+        if (_next is { } next && next.Node == item.Node && next.Version == item.Modified &&
+            start >= next.Start && start - next.Start < next.Count * BlockSize)
+        {
+            _next = null;
+            first = next.Start;
+            data = next.Data.GetAwaiter().GetResult();
+            sequential = true;
+        }
+        else
+        {
+            first = start;
+            var count = sequential ? WindowSize(item.Size - first) : 1;
+            data = _reader.ReadWindowAsync(item, first, BlockSize, count).GetAwaiter().GetResult();
+        }
+        for (var i = 0; i < data.Length; i++)
+        {
+            var position = (item.Node, first + i * BlockSize, item.Modified);
+            if (!_blocks.ContainsKey(position))
+            {
+                if (_blocks.Count >= 24) _blocks.Remove(_blockOrder.Dequeue());
+                _blockOrder.Enqueue(position);
+            }
+            _blocks[position] = data[i];
+        }
+        var bytes = data.Sum(block => block.Length);
+        Reading?.Invoke(item.Name, bytes, item.Size);
+        var end = first + bytes;
+        _previous = (item.Node, first + (data.Length - 1) * BlockSize, item.Modified);
+        if (sequential && end < item.Size && (_next is null || _next.Data.IsCompleted))
+        {
+            var count = WindowSize(item.Size - end);
+            var read = _reader.ReadWindowAsync(item, end, BlockSize, count);
+            // An unrelated seek can supersede a speculative read.
+            _ = read.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            _next = new Window(item.Node, item.Modified, end, count, read);
+        }
+        return data[(int)((start - first) / BlockSize)];
+    }
+
+    private static int WindowSize(long remaining) => (int)Math.Min(8, (remaining - 1) / BlockSize + 1);
+
     public NtStatus ReadFile(string name, byte[] buffer, out int bytesRead, long offset, IDokanFileInfo info)
     {
         bytesRead=0;
@@ -174,15 +227,7 @@ internal sealed class ExplorerDrive : IDokanOperations, IDisposable
                 while (bytesRead < buffer.Length && offset < item.Size)
                 {
                     var start = offset / BlockSize * BlockSize;
-                    var key = (item.Node,start,item.Modified);
-                    if (!_blocks.TryGetValue(key, out var block))
-                    {
-                        block = _reader.ReadAsync(item,start,BlockSize).GetAwaiter().GetResult();
-                        if (block.Length != Math.Min(item.Size-start,BlockSize)) return NtStatus.DataError;
-                        if (_blocks.Count >= 24) _blocks.Remove(_blocks.Keys.First());
-                        _blocks.Add(key,block);
-                        Reading?.Invoke(item.Name, block.Length, item.Size);
-                    }
+                    var block = LoadBlock(item, start);
                     var relative = (int)(offset-start);
                     var count = Math.Min(block.Length-relative,buffer.Length-bytesRead);
                     if (count <= 0) return NtStatus.DataError;

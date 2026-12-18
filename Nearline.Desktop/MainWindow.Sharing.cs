@@ -44,7 +44,7 @@ public partial class MainWindow
         QuickPeer.Text = active is null ? "Turn on Ready on both PCs" :
             selected is null ? (_visiblePeers.Length > 1 ? "Choose a PC in Transfers" : "Waiting for a nearby PC…") :
             $"{selected.Name}   ·   {selected.Address}";
-        QuickTrust.Text = selected is null ? "Use Nearline 1.6 on both Windows PCs for File Explorer." :
+        QuickTrust.Text = selected is null ? "Use Nearline 1.6 or later on both Windows PCs for File Explorer." :
             $"Check the other PC shows ID {Code(selected.Fingerprint)}. Share visible files for browsing and copying only.";
     }
 
@@ -72,6 +72,11 @@ public partial class MainWindow
         session.DriveOffered += offer => Post(() =>
         {
             if (_session != session || _closing) { offer.Answer(false); return; }
+            if (session.IsPaired(offer.Host) && DirectAccept.IsChecked == true)
+            {
+                offer.Answer(true);
+                return;
+            }
             _invitation = offer;
             InvitationText.Text = $"{offer.Host.Name} ({offer.Host.Address}) is sharing {offer.Label}   ·   ID {Code(offer.Host.Fingerprint)}\n" +
                 (ExplorerDrive.Installed ? "Accept to browse in Nearline and mount a read-only drive." : "Accept to browse and copy files.");
@@ -373,7 +378,7 @@ public partial class MainWindow
             else if (view.Node==0)
             {
                 OpenExplorerButton.IsEnabled=false;
-                MountNote.Text="Update the sharing PC to Nearline 1.6 for a drive letter.";
+                MountNote.Text="Update the sharing PC to Nearline 1.6 or later for a drive letter.";
             }
         }
         catch (Exception error) when (IsBrowseError(error))

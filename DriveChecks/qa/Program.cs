@@ -8,7 +8,7 @@ string Make(string folder) => Directory.CreateDirectory(Path.Combine(test,folder
 var root=Make("source");
 var folder=Make(@"source\Documents\Folder two");
 var source=Path.Combine(folder,"বই.bin");
-var sample=RandomNumberGenerator.GetBytes(9*1024*1024+511);
+var sample=RandomNumberGenerator.GetBytes(24*1024*1024+511);
 await File.WriteAllBytesAsync(source,sample);
 File.WriteAllText(Path.Combine(root,"Example.txt"),"Test volume");
 File.WriteAllText(Path.Combine(root,".skipped"),"private");
@@ -17,12 +17,14 @@ using var certA=DeviceIdentity.LoadOrCreate(Make("client"));
 using var certB=DeviceIdentity.LoadOrCreate(Make("server"));
 int Port(){using var l=new TcpListener(IPAddress.Loopback,0);l.Start();return ((IPEndPoint)l.LocalEndpoint).Port;}
 var aPort=Port();var bPort=Port();
-await using var a=new LanSession("Demo laptop",root,certA,IPAddress.Loopback,aPort,false);
-await using var b=new LanSession("Demo viewer",target,certB,IPAddress.Loopback,bPort,false);
-var peer=await a.ConnectAsync(IPAddress.Loopback,bPort);
+var key=ExtremeLink.Generate();
+await using var a=new LanSession("Demo laptop",root,certA,port:aPort,direct:new ExtremeLink(key,IPAddress.Loopback));
+await using var b=new LanSession("Demo viewer",target,certB,port:bPort,direct:new ExtremeLink(key,IPAddress.Loopback,IPAddress.Loopback,aPort));
 using var stop=new CancellationTokenSource(TimeSpan.FromMinutes(3));
+while(a.Peers().Length==0 || b.Peers().Length==0) await Task.Delay(50,stop.Token);
+var peer=a.Peers().Single();
 var ready=new TaskCompletionSource<DriveReader>(TaskCreationOptions.RunContinuationsAsynchronously);
-b.DriveOffered+=i=>i.Answer(true);
+b.DriveOffered+=i=>i.Answer(b.IsPaired(i.Host));
 b.DriveChanged+=(i,r)=>{if(r!=null) ready.TrySetResult(r);};
 a.DriveSending+=p=>{if(p.Finished) Console.WriteLine($"Host sent {p.Name}, bytes {p.Done}, error {p.Error}");};
 var host=a.OfferDriveAsync(peer,root,Console.WriteLine,stop.Token);
