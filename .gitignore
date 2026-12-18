@@ -17,6 +17,16 @@ installer/Extras/*.msi
 *.pfx
 *.pem
 *.key
+*.p8
+*.pkcs12
+*.snk
+*.kdbx
+transport-identity.dat*
+receive-folder.txt*
+android-signing/
+keystore.properties
+*.mobileprovision
 .env*
 local.properties
 /work/
+/artifacts/

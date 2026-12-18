@@ -33,6 +33,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\LICENSE"; DestDir: "{app}\Licenses"; DestName: "Nearline-MIT.txt"; Flags: ignoreversion
 Source: "Licenses\*"; DestDir: "{app}\Licenses"; Flags: ignoreversion
 Source: "Extras\Dokan_x64.msi"; DestDir: "{app}\Extras"; Flags: ignoreversion
 
