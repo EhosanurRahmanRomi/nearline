@@ -1,0 +1,15 @@
+<Solution>
+  <Project Path="Nearline.Core/Nearline.Core.csproj" />
+  <Project Path="Nearline.Desktop/Nearline.Desktop.csproj" />
+  <Folder Name="/Checks/">
+    <Project Path="CoreChecks/Nearline.Checks.csproj" />
+    <Project Path="tests/ShareTests.csproj" />
+    <Project Path="DriveChecks/qa/MountChecks.csproj" />
+    <Project Path="DriveChecks/ui/UiTests.csproj" />
+  </Folder>
+  <Folder Name="/Tools/">
+    <Project Path="tools/DriveBench/DriveBench.csproj" />
+    <Project Path="tools/HotspotCheck/HotspotCheck.csproj" />
+    <Project Path="tools/Showcase/Showcase.csproj" />
+  </Folder>
+</Solution>

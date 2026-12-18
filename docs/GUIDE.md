@@ -123,6 +123,8 @@ Keep both PCs Ready on the same home network. A guest network may isolate the PC
 
 ## Build the app
 
+For a complete walkthrough see [Contributing](../CONTRIBUTING.md). On Windows, `.\build.ps1 -Test -Installer` builds the solution, runs local checks and puts a new setup executable and checksums under `artifacts/`. Use `.\android\build.ps1 -Development` for a separate Android test package. The commands below show the individual build steps.
+
 Use the .NET 10 SDK on Windows and Inno Setup 7 to build the installer. From this directory, run the following in PowerShell with `ISCC.exe` available on PATH.
 
 ```powershell

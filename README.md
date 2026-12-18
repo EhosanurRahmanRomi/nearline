@@ -6,6 +6,8 @@
 
 Nearline sends files and text directly between devices. Drop a folder onto a second Windows PC, browse its files in Explorer, or send a link from your Android phone. Your data stays on the local connection. No cloud account is required.
 
+**Build your own version** &nbsp; · &nbsp; [Download the source](https://github.com/EhosanurRahmanRomi/nearline/archive/refs/heads/main.zip) &nbsp; · &nbsp; [Contribute](CONTRIBUTING.md) &nbsp; · &nbsp; [Architecture and protocol](docs/ARCHITECTURE.md) &nbsp; · &nbsp; [MIT license](LICENSE)
+
 ## New in Windows 1.7 · Extreme mode
 
 **One laptop hosts. The other joins. Either one can send.** Install Nearline 1.7 on both PCs and open **Extreme mode**. You can skip the usual Ready step.
@@ -74,15 +76,16 @@ File progress uses original file bytes. Wi-Fi signal, shared airtime, storage an
 
 ## Build and test
 
-On Windows with the .NET 10 SDK, run these commands from the repository root.
+Open [Nearline.slnx](Nearline.slnx) or run the following in PowerShell from the repository root on Windows with the .NET 10 SDK.
 
 ```powershell
-dotnet build .\Nearline.Desktop\Nearline.Desktop.csproj -c Release
-dotnet run --project .\CoreChecks\Nearline.Checks.csproj -c Release
-dotnet run --project .\tests\ShareTests.csproj -c Release
+.\build.ps1 -Test
+dotnet run --project Nearline.Desktop -c Release --no-build
 ```
 
 The checks create temporary test data under `work/`. They use local test clients. [Build the installer or Android app](docs/GUIDE.md#build-the-app) and [run the Explorer tests](docs/GUIDE.md#explorer-tests) for the driver-dependent paths.
+
+Android contributors can build a separate development APK and sign it with a personal test key. The [contributor guide](CONTRIBUTING.md) covers both platforms, screenshots, network diagnostics and release packaging.
 
 | Directory | Contents |
 | --- | --- |
@@ -91,5 +94,10 @@ The checks create temporary test data under `work/`. They use local test clients
 | [android](android) | Native Java client, Android storage integration and APK build script |
 | [installer](installer) | Inno Setup project, verified driver download and [third-party notices](installer/Licenses/Components.txt) |
 | [CoreChecks](CoreChecks) · [tests](tests) · [DriveChecks](DriveChecks) | Transfer, invitation, navigation and mounted-drive checks |
+| [tools](tools) | Screenshot and icon generators, Wi-Fi checks, transfer counters and the drive benchmark |
+
+## Contributing and license
+
+Nearline's source and documentation are available under the [MIT license](LICENSE). You can modify the project, distribute a fork or [propose changes](CONTRIBUTING.md#submit-a-change). Keep the copyright and license notice with copies. [Third-party components](installer/Licenses/Components.txt) retain their own licenses.
 
 To report a problem, include the app versions, operating systems, transfer direction and steps to reproduce it. Please remove device IDs, personal filenames and network addresses from reports.
