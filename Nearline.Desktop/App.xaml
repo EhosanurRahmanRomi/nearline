@@ -6,11 +6,27 @@
         <SolidColorBrush x:Key="Muted" Color="#526278"/>
         <SolidColorBrush x:Key="Line" Color="#DEE5ED"/>
         <SolidColorBrush x:Key="Paper" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="Canvas" Color="#F3F6FA"/>
+        <LinearGradientBrush x:Key="Canvas" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#D9F4F5" Offset="0"/>
+            <GradientStop Color="#F0F3FF" Offset="0.54"/>
+            <GradientStop Color="#E7DBFC" Offset="1"/>
+        </LinearGradientBrush>
         <SolidColorBrush x:Key="Mint" Color="#A8F2D2"/>
         <SolidColorBrush x:Key="Teal" Color="#137958"/>
         <SolidColorBrush x:Key="Error" Color="#9C342B"/>
-        <SolidColorBrush x:Key="Sidebar" Color="#111E31"/>
+        <LinearGradientBrush x:Key="Sidebar" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#0C303E" Offset="0"/>
+            <GradientStop Color="#19233C" Offset="0.52"/>
+            <GradientStop Color="#362052" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="ActionFill" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#C2F6DF" Offset="0"/>
+            <GradientStop Color="#93E9DE" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="InfoFill" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#EBFAF5" Offset="0"/>
+            <GradientStop Color="#EBEDFF" Offset="1"/>
+        </LinearGradientBrush>
 
         <Geometry x:Key="LogoIcon">M2,7 H22 M17,2 L22,7 17,12 M22,17 H2 M7,12 L2,17 7,22</Geometry>
         <Geometry x:Key="TransferIcon">M4,8 H20 M16,4 L20,8 16,12 M20,16 H4 M8,12 L4,16 8,20</Geometry>
@@ -94,7 +110,7 @@
             </Setter>
         </Style>
         <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource Button}">
-            <Setter Property="Background" Value="{StaticResource Mint}"/>
+            <Setter Property="Background" Value="{StaticResource ActionFill}"/>
             <Setter Property="BorderBrush" Value="#87DAB6"/>
             <Setter Property="Foreground" Value="#103F31"/>
         </Style>

@@ -1,16 +1,22 @@
 # Nearline
 
-[![Nearline 1.7 for Windows. Extreme mode pairs two PCs over a direct Wi-Fi connection.](docs/screenshots/extreme-cover.png)](docs/GUIDE.md#extreme-mode)
+[![Nearline for Windows. Extreme mode pairs two PCs over a direct Wi-Fi connection.](docs/screenshots/extreme-cover.png)](docs/GUIDE.md#extreme-mode)
 
-[**Download Windows 1.7 · x64**](https://github.com/EhosanurRahmanRomi/nearline/releases/download/v1.7.0/Nearline-Setup-x64.exe) &nbsp; · &nbsp; [**Android 1.0 · APK**](https://github.com/EhosanurRahmanRomi/nearline/releases/download/v1.7.0/Nearline-Android.apk) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/EhosanurRahmanRomi/nearline/releases/tag/v1.7.0) &nbsp; · &nbsp; [User guide](docs/GUIDE.md)
+[**Download Windows 1.9.1 · x64**](https://github.com/EhosanurRahmanRomi/nearline/releases/download/v1.9.1/Nearline-1.9.1-Setup-x64.exe) &nbsp; · &nbsp; [**Android 1.0 · APK**](https://github.com/EhosanurRahmanRomi/nearline/releases/download/v1.7.0/Nearline-Android.apk) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/EhosanurRahmanRomi/nearline/releases/tag/v1.9.1) &nbsp; · &nbsp; [User guide](docs/GUIDE.md)
 
 Nearline sends files and text directly between devices. Drop a folder onto a second Windows PC, browse its files in Explorer, or send a link from your Android phone. Your data stays on the local connection. No cloud account is required.
 
 **Build your own version** &nbsp; · &nbsp; [Download the source](https://github.com/EhosanurRahmanRomi/nearline/archive/refs/heads/main.zip) &nbsp; · &nbsp; [Contribute](CONTRIBUTING.md) &nbsp; · &nbsp; [Architecture and protocol](docs/ARCHITECTURE.md) &nbsp; · &nbsp; [MIT license](LICENSE)
 
-## New in Windows 1.7 · Extreme mode
+## What’s new in Windows 1.9.1
 
-**One laptop hosts. The other joins. Either one can send.** Install Nearline 1.7 on both PCs and open **Extreme mode**. You can skip the usual Ready step.
+- **Share Desktop** opens the host’s actual Desktop, including a OneDrive-backed Desktop.
+- One approval opens a writable File Explorer drive without a Windows username or password.
+- Ready mode can keep a recently discovered peer visible by verifying its identity over TCP when broadcasts stop. **Connect by IP** is now available on the Drives screen.
+
+## Connect directly with Extreme mode
+
+**One laptop hosts. The other joins. Either one can send.** Install the latest Nearline on both PCs and open **Extreme mode**. You can skip the usual Ready step.
 
 | 1 · Start a hotspot | 2 · Enter the code | 3 · Send or browse |
 | --- | --- | --- |
@@ -21,12 +27,12 @@ Nearline sends files and text directly between devices. Drop a folder onto a sec
 
 **Check the speed on your own hardware.** Compare the same file over your router and hotspot. **Test speed** tries one, two and four upload streams for large transfers. File Explorer uses a separate read path that now requests up to eight blocks together to reduce waiting between reads.
 
-*Screenshots use sample devices, a demonstration code and illustrative transfer readings. Physical two-laptop hotspot speeds have yet to be measured.*
+*Screenshots use sample devices, a demonstration code and illustrative transfer readings.*
 
 ## Send over your home network
 
 1. Connect both devices to the same **trusted private network**. Install Nearline and keep it open on both.
-2. Click **Ready** on each device. The only available peer is selected automatically. If several appear, choose one under **Devices**.
+2. Click **Find nearby PCs** on Windows or **Ready** on Android. The only available peer is selected automatically. If several appear, choose one under **Devices**.
 3. Drop files onto the Windows window or use **Choose files**. Find the result in **Downloads → Nearline**, or choose a different receive folder in settings.
 
 ![Nearline on Windows sending field recordings and receiving lab notes, with the destination, speed and time remaining visible](docs/screenshots/transfers.png)
@@ -36,13 +42,14 @@ Nearline sends files and text directly between devices. Drop a folder onto a sec
 
 ### Platform support
 
-| Capability | Windows 1.7.0 | Android 1.0.0 |
+| Capability | Windows 1.9.1 | Android 1.0.0 |
 | --- | --- | --- |
 | Send and receive individual files, links and notes | Yes | Yes |
 | Choose a receive folder, discover devices or connect by IP | Yes | Yes |
 | Drop a whole folder, including empty subfolders | Windows to Windows | — |
 | Test upload speed and select the fastest stream count | Windows to Windows | — |
 | Browse a shared drive or mount it in File Explorer | Windows to Windows | — |
+| Approve two-way editing in File Explorer | Windows to Windows | — |
 | Extreme mode with a temporary hotspot and pairing code | Windows to Windows | — |
 | Requirements | Windows 10 build 19041+ or Windows 11, x64 | Android 10+, app in foreground |
 
@@ -56,7 +63,11 @@ Browse in Nearline immediately, or install the optional signed Dokan driver on t
 
 **Back** restores your selection, filter and scroll position. Click a breadcrumb to jump up the tree, use **Ctrl+F** to filter the current folder, then copy selected items to your receive folder. File Explorer reads requested blocks on demand. The original drive stays read-only through Nearline.
 
-The separate [advanced Windows SMB mode](docs/GUIDE.md#advanced-windows-smb-mapping-with-write-access) can change or delete originals. It requires Windows credentials and stays active after closing Nearline. Stop it explicitly on the host.
+## Edit files on both PCs
+
+Open **Drives** and click **Open other PC’s files**. Click **Allow edits** or **Share Desktop** on the owner PC. File Explorer opens on the requesting laptop without a Windows username or password. Repeat from the other PC for two-way access. Windows file permissions still apply, and **Stop sharing** revokes access on the owner PC.
+
+[![Nearline's shared files screen with the Windows Explorer actions, local folder and quick guide](docs/screenshots/writable-drive.png)](docs/GUIDE.md#edit-files-in-windows-explorer)
 
 ## Pass a link between screens
 

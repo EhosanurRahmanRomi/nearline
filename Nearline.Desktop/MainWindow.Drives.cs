@@ -1,99 +1,116 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Net;
-using System.Security.Principal;
+using System.Security.Authentication;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Microsoft.Win32;
 using Nearline.Core;
 
 namespace Nearline.Desktop;
 
 public partial class MainWindow
 {
+    private const string SharedFolder = "Shared folder";
+    private const string DesktopFolder = "Desktop";
+    private readonly SemaphoreSlim _driveRefreshGate = new(1);
     private WindowsDrives.Snapshot? _drives;
-    private bool _driveOperation, _refreshingDrives;
-    private string? _autoAddress;
+    private bool _driveOperation, _refreshingDrives, _connectingEditable;
+    private string? _shareLocation;
+    private EditAccessRequest? _editInvitation;
+    private CancellationTokenRegistration _editInvitationCancellation;
+    private CancellationTokenSource? _editRequestStop;
+    private EditShare? _offeredEdits;
+    private Peer? _editRecipient;
+    private string? _sharedEditPath;
+    private CancellationTokenRegistration _offeredConnectionEnded;
+    private EditableExplorerDrive? _editableMount;
+    private EditDriveClient? _editableClient;
 
     private async void DrivesNav_Click(object sender, RoutedEventArgs e)
     {
-        ExtremePage.Visibility = Visibility.Collapsed;
-        TransfersPage.Visibility = TextPage.Visibility = SettingsPage.Visibility = Visibility.Collapsed;
+        ShowDrivesPage();
+        await RefreshDrivesAsync();
+    }
+
+    private void ShowDrivesPage()
+    {
+        ExtremePage.Visibility = TransfersPage.Visibility = TextPage.Visibility = SettingsPage.Visibility = Visibility.Collapsed;
         DrivesPage.Visibility = Visibility.Visible;
-        Heading.Text = "Network drives";
-        Subheading.Text = "Browse and copy files in Nearline or Windows File Explorer.";
+        Heading.Text = "Shared files";
+        Subheading.Text = "Open or share files directly in File Explorer.";
         MainScroll.ScrollToTop();
         SetNotice(null);
         UpdateDriveAddress(PeerList.SelectedItem as Peer);
         UpdateSharePanel(PeerList.SelectedItem as Peer);
-        await RefreshDrivesAsync();
     }
 
     private void UpdateDriveAddress(Peer? selected)
     {
-        if (!DrivesPage.IsVisible || DriveAddress.IsKeyboardFocusWithin || _driveOperation) return;
-        if (DriveAddress.Text.Length > 0 && DriveAddress.Text != _autoAddress) return;
-        var next = selected?.Address.ToString() ?? "";
-        if (DriveAddress.Text != next) DriveAddress.Text = next;
-        _autoAddress = next;
+        if (DrivePeer is null) return;
+        DrivePeer.Text = selected is { } peer ?
+            $"{(_visiblePeers.Length == 1 ? peer.Name + "  ·  " : "")}{peer.Address}  ·  ID {Code(peer.Fingerprint)}" :
+            _session is null ? "Connect both PCs to get started." :
+            _visiblePeers.Length == 0 ? "No nearby PC found. Check the other laptop is Ready, or connect by its IP address." :
+            "Choose a PC to continue.";
+        EnableDriveControls();
     }
-
-    private void DriveAddress_Changed(object sender, RoutedEventArgs e) => EnableDriveControls();
 
     private void EnableDriveControls()
     {
-        if (DriveRefresh is null || MapButton is null || MappedControls is null) return;
-        var idle = !_driveOperation && !_refreshingDrives;
-        DriveRefresh.IsEnabled = idle;
-        LocalDrivePicker.IsEnabled = idle && _drives?.Hosted is null;
-        ShareDriveButton.IsEnabled = idle && _drives is { Issue: null } && LocalDrivePicker.SelectedItem is string;
-        MapControls.IsEnabled = MappedControls.IsEnabled = idle;
-        MapButton.IsEnabled = idle && _drives?.Free is not null && DriveAddress.Text.Trim().Length > 0;
-    }
-
-    private async void DriveRefresh_Click(object sender, RoutedEventArgs e)
-    {
-        if (DriveAddress.Text.Length == 0) UpdateDriveAddress(PeerList.SelectedItem as Peer);
-        ShowDriveMessage("");
-        await RefreshDrivesAsync();
+        if (EditAccessButton is null || RequestEditsButton is null || DriveConnectByIp is null) return;
+        var idle = !_driveOperation && !_refreshingDrives && !_closing && _transition is null;
+        var peer = PeerList.SelectedItem as Peer;
+        var sharing = _offeredEdits is not null;
+        EditAccessButton.IsEnabled = idle && (sharing || peer is not null && _editInvitation is null);
+        EditAccessButton.Content = sharing ? "Stop sharing" : "Share with edit access";
+        PickEditFolder.IsEnabled = LocalDrivePicker.IsEnabled = idle && !sharing;
+        SharePeerLabel.Visibility = SharePeerPicker.Visibility = _visiblePeers.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+        SharePeerPicker.IsEnabled = idle && !_connectingEditable;
+        DriveConnectByIp.Visibility = _session is { DirectAddress: null } ? Visibility.Visible : Visibility.Collapsed;
+        DriveConnectByIp.IsEnabled = idle && !_connecting && !_connectingEditable;
+        DriveConnectionActions.Visibility = _session is null ? Visibility.Visible : Visibility.Collapsed;
+        DriveConnectionActions.IsEnabled = idle && !_connectingEditable;
+        var letter = _editableMount?.Letter ?? _drives?.Connected?.Letter;
+        RequestEditsButton.Content = letter is null ? "Open other PC’s files" : "Open in File Explorer";
+        RequestEditsButton.IsEnabled = idle && !_connectingEditable &&
+            (letter is not null || peer is not null && _drives?.Free is not null);
+        ConnectSharedDrive.IsEnabled = idle && !_connectingEditable && peer is not null && letter is null && _drives?.Free is not null;
+        DisconnectMappedDrive.IsEnabled = idle && !_connectingEditable && letter is not null;
+        DisconnectMappedDrive.Visibility = letter is null ? Visibility.Collapsed : Visibility.Visible;
+        ApproveEditInvitation.IsEnabled = idle && !sharing && _editInvitation is not null;
+        ChangeInvitationFolder.IsEnabled = PickEditFolder.IsEnabled;
+        ShareDesktopInvitation.IsEnabled = ApproveEditInvitation.IsEnabled;
+        StopLegacyShare.Visibility = _drives?.Hosted is not null ? Visibility.Visible : Visibility.Collapsed;
+        StopLegacyShare.IsEnabled = idle;
+        GuestShareState.Text = _connectingEditable ? GuestShareState.Text :
+            letter is not null ? $"Connected as {letter}" :
+            _drives is { Free: null } ? "Disconnect an unused drive to free a drive letter." : "";
+        HostShareState.Text = sharing ? $"Editing is on for {_editRecipient?.Name}." :
+            "The other PC can read, create, edit, rename and delete in the selected location.";
+        UpdateChosenLocation();
     }
 
     private async Task RefreshDrivesAsync()
     {
-        if (_refreshingDrives) return;
+        await _driveRefreshGate.WaitAsync();
         _refreshingDrives = true;
         EnableDriveControls();
         try
         {
             var state = await Task.Run(WindowsDrives.Inspect);
             _drives = state;
-            var selected = LocalDrivePicker.SelectedItem as string;
-            var choices = state.Hosted is { } shared ? new[] { shared } : state.Fixed;
-            LocalDrivePicker.ItemsSource = choices;
-            LocalDrivePicker.SelectedItem = choices.Contains(selected) ? selected : choices.FirstOrDefault();
-            using var user = WindowsIdentity.GetCurrent();
-            var host = state.Hosted is not null;
-            HostedStatus.Text = host ? $"Sharing {state.Hosted}" : state.Issue is null ? "Off" : "Unavailable";
-            WindowsShareAlert.Visibility = host ? Visibility.Visible : Visibility.Collapsed;
-            WindowsShareText.Text = host ? $"Windows is also sharing {state.Hosted} separately. This stays on when Nearline closes." : "";
             var disk = QuickDisk.SelectedItem as string;
-            var locals = state.Fixed.Where(d => _mounted?.Letter != d[..2]).ToArray();
+            var locals = state.Fixed.Where(drive => _mounted?.Letter != drive[..2] && _editableMount?.Letter != drive[..2]).ToArray();
             QuickDisk.ItemsSource = locals;
             QuickDisk.SelectedItem = locals.Contains(disk) ? disk : locals.FirstOrDefault();
+            var selected = LocalDrivePicker.SelectedItem as string;
+            var choices = new[] { SharedFolder, DesktopFolder }.Concat(locals).ToArray();
+            LocalDrivePicker.ItemsSource = choices;
+            LocalDrivePicker.SelectedItem = choices.Contains(selected) ? selected : SharedFolder;
+            UpdateDriveAddress(PeerList.SelectedItem as Peer);
             UpdateSharePanel(PeerList.SelectedItem as Peer);
-            HostAddress.Text = $"This PC   {_session?.DirectAddress?.ToString() ?? LanSession.LocalAddressLabel()}";
-            ShareDriveButton.Content = host ? "Stop sharing" : "Share drive";
-            HostHelp.Text = state.Issue ?? (host
-                ? $"On your other PC, map the address below. If Windows asks, use the password for {user.Name}."
-                : "Allow reading, editing and deleting files with your Windows account. Protected files keep their permissions.");
-            var mapped = state.Connected;
-            MapControls.Visibility = mapped is null ? Visibility.Visible : Visibility.Collapsed;
-            MappedControls.Visibility = mapped is null ? Visibility.Collapsed : Visibility.Visible;
-            MapButton.Content = state.Free is null ? "No free letter" : $"Map as {state.Free}";
-            MapHelp.Text = mapped is null
-                ? "Share a drive on the other PC first. Check its address below or enter it manually."
-                : $@"{mapped.Letter}\   •   {mapped.Remote}    ·    Mapped until you disconnect or sign out.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
         {
@@ -102,6 +119,7 @@ public partial class MainWindow
         finally
         {
             _refreshingDrives = false;
+            _driveRefreshGate.Release();
             EnableDriveControls();
         }
     }
@@ -113,98 +131,287 @@ public partial class MainWindow
         DriveResult.Foreground = (Brush)FindResource(failed ? "Error" : "Teal");
     }
 
-    private async Task RunDriveOperationAsync(string status, Func<Task<string>> operation)
+    private static string DefaultShareLocation =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Nearline Shared");
+
+    private string ChosenLocation() => (LocalDrivePicker.SelectedItem as string) switch
     {
-        if (_driveOperation || _refreshingDrives) return;
-        _driveOperation = true;
-        EnableDriveControls();
-        ShowDriveMessage(status);
-        try { ShowDriveMessage(await operation()); }
-        catch (Win32Exception error) when (error.NativeErrorCode == 1223)
+        DesktopFolder => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+        SharedFolder or null => _shareLocation ?? DefaultShareLocation,
+        string drive => drive
+    };
+
+    private void PickEditFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var chosen = ChosenLocation();
+        var dialog = new OpenFolderDialog
         {
-            ShowDriveMessage("Windows approval canceled.");
+            Title = "Choose a folder to share",
+            InitialDirectory = Directory.Exists(chosen) ? chosen : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        _shareLocation = dialog.FolderName;
+        LocalDrivePicker.SelectedItem = SharedFolder;
+        EnableDriveControls();
+    }
+
+    private void EditLocation_Changed(object sender, RoutedEventArgs e) => EnableDriveControls();
+
+    private void UpdateChosenLocation()
+    {
+        if (LocationLabel is null || EditInvitationLocation is null) return;
+        var chosen = ChosenLocation();
+        LocationLabel.Text = _sharedEditPath ?? chosen;
+        EditInvitationLocation.Text = $"Share {chosen}";
+    }
+
+    private void EditAccess_Click(object sender, RoutedEventArgs e)
+    {
+        if (_offeredEdits is not null)
+        {
+            StopOfferingEdits();
+            ShowDriveMessage("Edit access stopped.");
+            return;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException)
+        if (PeerList.SelectedItem is Peer peer && !_closing)
+            OfferEdits(peer, ChosenLocation());
+    }
+
+    private EditShare? OfferEdits(Peer peer, string path)
+    {
+        if (_session is not { } session || !session.Peers().Any(p => p.Fingerprint == peer.Fingerprint && p.Address.Equals(peer.Address)))
+        {
+            ShowDriveMessage("Reconnect the other laptop and try again.", true);
+            return null;
+        }
+        try
+        {
+            if (path == DefaultShareLocation) Directory.CreateDirectory(path);
+            var share = new EditShare(path);
+            _offeredEdits = share;
+            _editRecipient = peer;
+            _sharedEditPath = path;
+            EnableDriveControls();
+            ShowDriveMessage("");
+            return share;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ShowDriveMessage(error.Message, true);
+            return null;
+        }
+    }
+
+    private void StopOfferingEdits()
+    {
+        _offeredConnectionEnded.Dispose();
+        _offeredEdits?.Dispose();
+        _offeredEdits = null;
+        _editRecipient = null;
+        _sharedEditPath = null;
+        EnableDriveControls();
+    }
+
+    private void HookWritableSharing(LanSession session)
+    {
+        session.EditMountRequested += request => Post(() => ShowEditInvitation(session, request));
+    }
+
+    private void ShowEditInvitation(LanSession session, EditAccessRequest request)
+    {
+        if (request.Cancellation.IsCancellationRequested || _session != session || _closing || _driveOperation)
+        {
+            request.Decline();
+            return;
+        }
+        if (_offeredEdits is { } existing)
+        {
+            if (_editRecipient is { } peer && peer.Fingerprint == request.Peer.Fingerprint && peer.Address.Equals(request.Peer.Address))
+                ApproveConnection(request, existing);
+            else request.Decline();
+            return;
+        }
+        _editInvitation = request;
+        _editInvitationCancellation = request.Cancellation.Register(() => Post(() =>
+        {
+            if (_editInvitation == request) ClearEditInvitation();
+        }));
+        EditInvitationTitle.Text = $"{request.Peer.Name} (ID {Code(request.Peer.Fingerprint)}) wants to edit files";
+        EditInvitationBar.Visibility = Visibility.Visible;
+        MainScroll.ScrollToTop();
+        EnableDriveControls();
+    }
+
+    private EditAccessRequest? ClearEditInvitation()
+    {
+        var invitation = _editInvitation;
+        _editInvitation = null;
+        _editInvitationCancellation.Dispose();
+        EditInvitationBar.Visibility = Visibility.Collapsed;
+        EnableDriveControls();
+        return invitation;
+    }
+
+    private void DeclineEditInvitation_Click(object sender, RoutedEventArgs e) => ClearEditInvitation()?.Decline();
+
+    private void ShareDesktopInvitation_Click(object sender, RoutedEventArgs e)
+    {
+        LocalDrivePicker.SelectedItem = DesktopFolder;
+        ApproveEditInvitation_Click(sender, e);
+    }
+
+    private void ApproveEditInvitation_Click(object sender, RoutedEventArgs e)
+    {
+        if (ClearEditInvitation() is not { } invitation) return;
+        DrivesNav.IsChecked = true;
+        ShowDrivesPage();
+        if (invitation.Cancellation.IsCancellationRequested) return;
+        if (OfferEdits(invitation.Peer, ChosenLocation()) is not { } share)
+        {
+            invitation.Decline();
+            return;
+        }
+        ApproveConnection(invitation, share);
+    }
+
+    private void ApproveConnection(EditAccessRequest invitation, EditShare share)
+    {
+        if (!invitation.Approve(share)) { StopOfferingEdits(); return; }
+        _offeredConnectionEnded = invitation.Disconnected.Register(() => Post(() =>
+        {
+            if (_offeredEdits != share) return;
+            StopOfferingEdits();
+            ShowDriveMessage("The other PC disconnected. Edit access has ended.");
+        }));
+    }
+
+    private void ShowExtreme_Click(object sender, RoutedEventArgs e)
+    {
+        ExtremeNav.IsChecked = true;
+        ExtremeNav_Click(sender, e);
+    }
+
+    private void CancelEditRequest_Click(object sender, RoutedEventArgs e) => _editRequestStop?.Cancel();
+
+    private async void RequestEdits_Click(object sender, RoutedEventArgs e)
+    {
+        if (_editableMount?.Letter is { } open) { OpenDriveLetter(open); return; }
+        if (_drives?.Connected is { } mapped)
+        {
+            try { WindowsDrives.CheckMapping(mapped); OpenDriveLetter(mapped.Letter); }
+            catch (Exception error) when (error is IOException or Win32Exception) { ShowDriveMessage(error.Message, true); }
+            return;
+        }
+        if (_session is not { } session || _outbound is not { } outbound ||
+            PeerList.SelectedItem is not Peer peer || _drives?.Free is not { } letter ||
+            _connectingEditable || _closing || _transition is not null) return;
+        if (!ExplorerDrive.Installed)
+        {
+            await InstallExplorerSupportAsync();
+            if (!ExplorerDrive.Installed || session != _session) return;
+        }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(outbound.Token);
+        _editRequestStop = stop;
+        _connectingEditable = true;
+        EnableDriveControls();
+        ShowDriveMessage("");
+        GuestShareState.Text = $"Waiting for {peer.Name} to allow edits…";
+        CancelEditRequest.Visibility = Visibility.Visible;
+        EditDriveClient? client = null;
+        try
+        {
+            client = await session.OpenEditDriveAsync(peer, stop.Token);
+            if (session != _session || stop.IsCancellationRequested) return;
+            CancelEditRequest.Visibility = Visibility.Collapsed;
+            GuestShareState.Text = "Opening in File Explorer…";
+            var activeClient = client;
+            var mount = await Task.Run(() => new EditableExplorerDrive(activeClient, letter));
+            if (session != _session || stop.IsCancellationRequested)
+            {
+                await Task.Run(mount.Dispose);
+                return;
+            }
+            _editableMount = mount;
+            _editableClient = client;
+            client = null;
+            mount.FileOperationFailed += message => Post(() => ShowDriveMessage(message, true));
+            _ = WatchEditableDriveAsync(activeClient, outbound.Token);
+            OpenDriveLetter(letter);
+        }
+        catch (OperationCanceledException)
+        {
+            ShowDriveMessage(stop.IsCancellationRequested ? "Request canceled." : "The request expired.", !stop.IsCancellationRequested);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception or
+            AuthenticationException or System.Net.Sockets.SocketException or InvalidOperationException or DokanNet.DokanException)
         {
             ShowDriveMessage(error.Message, true);
         }
         finally
         {
-            await RefreshDrivesAsync();
-            _driveOperation = false;
+            client?.Dispose();
+            _editRequestStop = null;
+            CancelEditRequest.Visibility = Visibility.Collapsed;
+            _connectingEditable = false;
             EnableDriveControls();
         }
     }
 
-    private async void ShareDrive_Click(object sender, RoutedEventArgs e)
+    private async Task WatchEditableDriveAsync(EditDriveClient client, CancellationToken cancellation)
     {
-        if (_drives is not { Issue: null } state || LocalDrivePicker.SelectedItem is not string root) return;
-        var stop = state.Hosted is not null;
-        using var user = WindowsIdentity.GetCurrent();
-        var prompt = stop ? $"Stop sharing {root} now?\n\nSave and close files on the other PC first. Open files could lose unsaved changes." :
-            $"Share the entire {root} drive using {user.Name}?\n\nAnyone who can sign in as this account over the network can read, change or delete files it can access, including personal documents. Windows will request administrator approval for PowerShell to create an encrypted share.\n\nSharing continues until you select Stop sharing or restart Windows.";
-        if (MessageBox.Show(this, prompt, "Nearline • Drive sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning,
-            MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        await RunDriveOperationAsync("Waiting for Windows…", async () =>
+        try { await client.KeepAliveAsync(cancellation); }
+        catch (Exception error) when (error is IOException or OperationCanceledException or ObjectDisposedException or System.Net.Sockets.SocketException) { }
+        if (_editableClient == client)
         {
-            await WindowsDrives.SetShareAsync(root, stop);
-            return stop ? "Drive sharing stopped." : $"Sharing {root}   ·   Select Map on the other PC.";
-        });
-    }
-
-    private async void Map_Click(object sender, RoutedEventArgs e)
-    {
-        if (_drives is not { Free: { } letter, Connected: null }) return;
-        var typed = DriveAddress.Text.Trim();
-        if (!IPAddress.TryParse(typed, out var address) || address.ToString() != typed || !LanSession.IsOtherLanAddress(address))
-        {
-            ShowDriveMessage("Enter the other PC’s local IPv4 address, shown under Drives on that PC.", true);
-            return;
+            await CloseEditableDriveAsync();
+            ShowDriveMessage("The other PC’s edit session ended.");
         }
-        if (MessageBox.Show(this, $"Does the sharing PC show {address} in Nearline?\n\nWindows will connect to this address as drive {letter} using your Windows sign-in. Only continue if you recognize this PC.",
-            "Nearline • Verify the other PC", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+    }
+
+    private async Task CloseEditableDriveAsync()
+    {
+        var mounted = _editableMount;
+        _editableMount = null;
+        _editableClient = null;
+        if (mounted is not null) await Task.Run(mounted.Dispose);
+        EnableDriveControls();
+    }
+
+    private async void DisconnectMappedDrive_Click(object sender, RoutedEventArgs e)
+    {
+        if (_editableMount is not null) { await CloseEditableDriveAsync(); await RefreshDrivesAsync(); return; }
+        if (_drives?.Connected is { } mapped)
+            await LegacyDriveOperationAsync(() => Task.Run(() => WindowsDrives.Disconnect(mapped)));
+    }
+
+    private async void StopLegacyShare_Click(object sender, RoutedEventArgs e) =>
+        await LegacyDriveOperationAsync(() => WindowsDrives.SetShareAsync(null, stop: true));
+
+    private async void ConnectSharedDrive_Click(object sender, RoutedEventArgs e)
+    {
+        if (PeerList.SelectedItem is not Peer peer || _drives?.Free is not { } letter) return;
         var handle = new WindowInteropHelper(this).Handle;
-        var prompt = PromptAccount.IsChecked == true;
-        await RunDriveOperationAsync($"Connecting to {address}…", async () =>
+        await LegacyDriveOperationAsync(async () =>
         {
-            var mapped = await Task.Run(() => WindowsDrives.Map(handle, address, letter, prompt));
-            PromptAccount.IsChecked = false;
-            OpenExplorer(mapped);
-            return $"Drive {letter} is available in File Explorer.";
+            var mapped = await Task.Run(() => WindowsDrives.Map(handle, peer.Address, letter));
+            OpenDriveLetter(mapped.Letter);
         });
     }
 
-    private async void Disconnect_Click(object sender, RoutedEventArgs e)
+    private async Task LegacyDriveOperationAsync(Func<Task> action)
     {
-        if (_drives?.Connected is not { } mapped) return;
-        await RunDriveOperationAsync("Disconnecting…", async () =>
-        {
-            await Task.Run(() => WindowsDrives.Disconnect(mapped));
-            return $"Disconnected {mapped.Letter}   ·   To end sharing, select Stop sharing on the other PC.";
-        });
+        if (_driveOperation) return;
+        _driveOperation = true;
+        EnableDriveControls();
+        try { await action(); ShowDriveMessage(""); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
+        { ShowDriveMessage(error.Message, true); }
+        finally { await RefreshDrivesAsync(); _driveOperation = false; EnableDriveControls(); }
     }
 
-    private static void OpenExplorer(WindowsDrives.Mapping mapped)
+    private void OpenDriveLetter(string letter)
     {
-        WindowsDrives.CheckMapping(mapped);
-        Process.Start(new ProcessStartInfo(mapped.Letter + @"\") { UseShellExecute = true });
-    }
-
-    private void OpenDrive_Click(object sender, RoutedEventArgs e)
-    {
-        if (_drives?.Connected is not { } mapped) return;
-        try { OpenExplorer(mapped); }
-        catch (Exception error) when (error is IOException or Win32Exception) { ShowDriveMessage(error.Message, true); }
-    }
-
-    private void OpenNetwork_Click(object sender, RoutedEventArgs e) => OpenWindowsSettings("ms-settings:network-status");
-
-    private void OpenSharing_Click(object sender, RoutedEventArgs e) =>
-        OpenWindowsSettings(Path.Combine(Environment.SystemDirectory, "control.exe"), "/name Microsoft.NetworkAndSharingCenter /page Advanced");
-
-    private void OpenWindowsSettings(string target, string args = "")
-    {
-        try { Process.Start(new ProcessStartInfo(target, args) { UseShellExecute = true }); }
+        try { Process.Start(new ProcessStartInfo(letter + @"\") { UseShellExecute = true }); }
         catch (Win32Exception error) { ShowDriveMessage(error.Message, true); }
     }
 }

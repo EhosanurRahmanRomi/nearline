@@ -8,6 +8,7 @@
  <ItemGroup>
  <ProjectReference Include="..\..\Nearline.Core\Nearline.Core.csproj"/>
  <Compile Include="..\..\Nearline.Desktop\ExplorerDrive.cs"/>
+ <Compile Include="..\..\Nearline.Desktop\EditableExplorerDrive.cs"/>
  <Compile Include="..\..\Nearline.Desktop\WindowsDrives.cs"/>
  <PackageReference Include="DokanNet" Version="2.3.0.3" />
  </ItemGroup>

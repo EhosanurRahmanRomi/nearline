@@ -11,6 +11,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -37,7 +38,9 @@ public partial class MainWindow : Window
     private readonly List<Task> _outgoing = [];
     private readonly SemaphoreSlim _outboundSlots = new(3);
     private readonly DispatcherTimer _refresh;
-    private readonly string _deviceName = Environment.MachineName;
+    private static readonly string DeviceNamePath = Path.Combine(AppFolder, "device-name.txt");
+    private string _deviceName = LoadDeviceName();
+    private string? _lastManualAddress;
     private X509Certificate2? _identity;
     private LanSession? _session;
     private CancellationTokenSource? _outbound;
@@ -63,6 +66,7 @@ public partial class MainWindow : Window
         _folder = LoadFolder();
         LocalName.Text = _deviceName;
         LocalName.ToolTip = _deviceName;
+        DeviceNameEntry.Text = _deviceName;
         ActivityList.ItemsSource = _activity;
         MessageList.ItemsSource = _messages;
         UpdateFolderLabels();
@@ -82,7 +86,7 @@ public partial class MainWindow : Window
 
     private async void Ready_Click(object sender, RoutedEventArgs e)
     {
-        if (_transition is not null) return;
+        if (_transition is not null || _driveOperation) return;
         SetNotice(null);
         ReadyButton.IsEnabled = false;
         _transition = _session is null ? StartReadyAsync() : StopReadyAsync();
@@ -91,6 +95,7 @@ public partial class MainWindow : Window
         {
             _transition = null;
             if (!_closing) ReadyButton.IsEnabled = true;
+            EnableDriveControls();
         }
     }
 
@@ -115,6 +120,7 @@ public partial class MainWindow : Window
             session.ReceiveFinished += (file, saved, error) => Post(() => CompleteIncoming(file, saved, error));
             session.TextReceived += message => Post(() => { if (_session == session) AddMessage(message); });
             HookDriveSharing(session);
+            HookWritableSharing(session);
             session.SetReceiveFolder(_folder);
             _outbound = new CancellationTokenSource();
             _session = session;
@@ -139,6 +145,9 @@ public partial class MainWindow : Window
             return;
         }
         EndDriveSharing();
+        ClearEditInvitation()?.Decline();
+        StopOfferingEdits();
+        await CloseEditableDriveAsync();
         _session = null;
         _chosenFingerprint = null;
         SetReadyUi();
@@ -164,7 +173,7 @@ public partial class MainWindow : Window
 
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (_driveOperation)
+        if (_driveOperation || _connectingEditable)
         {
             e.Cancel = true;
             ShowDriveMessage("Finish the current drive operation before closing Nearline.", true);
@@ -192,8 +201,8 @@ public partial class MainWindow : Window
     private void SetReadyUi()
     {
         var ready = _session is not null;
-        ReadyLabel.Text = ready ? "Go offline" : "Ready";
-        AutomationProperties.SetName(ReadyButton, ready ? "Go offline" : "Go Ready");
+        ReadyLabel.Text = ready ? "Go offline" : "Find nearby PCs";
+        AutomationProperties.SetName(ReadyButton, ready ? "Go offline" : "Find nearby PCs");
         StatusText.Text = _session?.DirectAddress is not null ? "Extreme" : ready ? "Ready" : "Offline";
         StatusText.Foreground = ready ? ReadyColor : IdleColor;
         StatusDot.Fill = ready ? ReadyColor : IdleColor;
@@ -215,6 +224,7 @@ public partial class MainWindow : Window
             _syncingPeers = true;
             PeerList.ItemsSource = peers;
             TextPeerList.ItemsSource = peers;
+            SharePeerPicker.ItemsSource = peers;
             _syncingPeers = false;
         }
         ApplyDestination();
@@ -227,15 +237,17 @@ public partial class MainWindow : Window
         _syncingPeers = true;
         PeerList.SelectedItem = selected;
         TextPeerList.SelectedItem = selected;
+        SharePeerPicker.SelectedItem = selected;
         _syncingPeers = false;
         DeviceCount.Text = $"{_visiblePeers.Length} ready";
         PeerList.Visibility = _visiblePeers.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         EmptyDevices.Visibility = _visiblePeers.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        HotspotShortcut.Visibility = _session is null ? Visibility.Visible : Visibility.Collapsed;
         EmptyDeviceText.Text = _session?.DirectAddress is not null ? "Pair in Extreme mode." :
-            _session is null ? "Go Ready to find PCs." : "Finding ready PCs…";
+            _session is null ? "Connect both laptops to the same Wi-Fi." : "Open Nearline on the other PC and click Find nearby PCs.";
 
         ChooseFilesButton.IsEnabled = selected is not null;
-        DropHint.Text = _session is null ? "Turn on Ready on both PCs to start." :
+        DropHint.Text = _session is null ? "Click Find nearby PCs on both laptops." :
             _session.DirectAddress is not null && _visiblePeers.Length == 0 ? "Open Extreme mode to finish pairing." :
             _visiblePeers.Length == 0 ? "Waiting for another PC to go Ready." :
             selected is null ? "Select a destination from Devices." : "Items send as soon as you drop them.";
@@ -260,7 +272,7 @@ public partial class MainWindow : Window
 
     private void PeerList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingPeers || PeerList.SelectedItem is not Peer peer) return;
+        if (_syncingPeers || sender is not Selector { SelectedItem: Peer peer }) return;
         _chosenFingerprint = peer.Fingerprint;
         ApplyDestination();
     }
@@ -527,7 +539,8 @@ public partial class MainWindow : Window
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            row.Complete(false, error.Message);
+            row.Complete(false, error.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionReset or SocketError.ConnectionAborted } ?
+                "The receiving PC closed the connection. Check its Transfer activity for the reason before retrying." : error.Message);
         }
         finally
         {
@@ -646,18 +659,20 @@ public partial class MainWindow : Window
 
     private async void ConnectByIp_Click(object sender, RoutedEventArgs e)
     {
-        if (_session is not { } session || _connecting) return;
-        var dialog = new ConnectWindow { Owner = this };
+        if (_session is not { DirectAddress: null } session || _connecting) return;
+        var dialog = new ConnectWindow(_lastManualAddress) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Address is not { } address) return;
         _connecting = true;
         ConnectButton.IsEnabled = false;
         ConnectButton.Content = "Connecting…";
+        EnableDriveControls();
         SetNotice(null);
         try
         {
             var peer = await session.ConnectAsync(address);
             if (_session == session)
             {
+                _lastManualAddress = peer.Address.ToString();
                 _chosenFingerprint = peer.Fingerprint;
                 RefreshPeers();
             }
@@ -670,8 +685,44 @@ public partial class MainWindow : Window
         finally
         {
             _connecting = false;
-            ConnectButton.IsEnabled = _session is not null;
+            ConnectButton.IsEnabled = _session is { DirectAddress: null };
             ConnectButton.Content = "Connect by IP";
+            EnableDriveControls();
+        }
+    }
+
+    private static string LoadDeviceName()
+    {
+        try
+        {
+            if (File.Exists(DeviceNamePath) && File.ReadAllText(DeviceNamePath).Trim() is { Length: > 0 and <= 64 } name && !name.Any(char.IsControl))
+                return name;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        return Environment.MachineName;
+    }
+
+    private void SaveDeviceName_Click(object sender, RoutedEventArgs e)
+    {
+        var name = DeviceNameEntry.Text.Trim();
+        if (name.Length == 0 || name.Any(char.IsControl))
+        {
+            SetNotice("Enter a device name.");
+            return;
+        }
+        try
+        {
+            Directory.CreateDirectory(AppFolder);
+            File.WriteAllText(DeviceNamePath, name);
+            _deviceName = name;
+            _session?.SetDeviceName(name);
+            LocalName.Text = name;
+            LocalName.ToolTip = name;
+            SetNotice("Device name saved.");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            SetNotice($"Couldn’t save the device name. {error.Message}");
         }
     }
 

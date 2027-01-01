@@ -6,6 +6,7 @@ param(
     [switch]$ExplorerTests,
     [switch]$Screenshots,
     [switch]$Installer,
+    [switch]$Portable,
     [string]$Iscc = 'ISCC.exe'
 )
 
@@ -25,6 +26,24 @@ try {
     if ($Screenshots) { $runs += 'tools/Showcase' }
     foreach ($project in $runs) {
         Invoke-NearlineTool dotnet @('run', '--project', $project, '-c', 'Release', '--no-build')
+    }
+    if ($Portable) {
+        $version = ([xml](Get-Content -Raw Nearline.Desktop/Nearline.Desktop.csproj)).Project.PropertyGroup.Version
+        $stage = Join-Path $PSScriptRoot ('artifacts/portable-' + [guid]::NewGuid().ToString('N'))
+        Invoke-NearlineTool dotnet @('publish', 'Nearline.Desktop/Nearline.Desktop.csproj',
+            '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+            '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
+            '-p:EnableCompressionInSingleFile=true', '-p:DebugSymbols=false', '-p:DebugType=none', '-o', $stage)
+        $file = "Nearline-$version-win-x64.exe"
+        Rename-Item -LiteralPath (Join-Path $stage 'Nearline.exe') -NewName $file
+        $exe = Join-Path $stage $file
+        if ((Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne "$version.0") {
+            throw 'Unexpected version in the portable executable.'
+        }
+        $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$hash  $file" | Set-Content -LiteralPath (Join-Path $stage 'SHA256SUMS.txt') -Encoding ascii
+        Write-Output "Built $exe"
+        Write-Output "SHA-256 $hash"
     }
     if ($Installer) {
         $compiler = (Get-Command -Name $Iscc -CommandType Application -ErrorAction Stop).Source

@@ -89,7 +89,7 @@ public partial class MainWindow
         EnableDriver.Visibility=ExplorerDrive.Installed ? Visibility.Collapsed : Visibility.Visible;
         ExplorerHelp.Text=ExplorerDrive.Installed ?
             "Accept a drive from a PC running Nearline 1.6 or later to see it in This PC. The drive disconnects when sharing stops or either app goes offline." :
-            "Enable Explorer support once on the receiving PC. Windows will ask to install the signed Dokan driver. You can also browse inside Nearline.";
+            "Dokan adds a read-only drive to File Explorer. You can already browse in Nearline or open an editable share without the driver.";
     }
 
     private void SetCapacity(DriveView view)
@@ -170,16 +170,16 @@ public partial class MainWindow
         finally { if (_reader==reader) OpenExplorerButton.IsEnabled=true; }
     }
 
-    private async void Explorer_Click(object sender,RoutedEventArgs e)
+    private async Task InstallExplorerSupportAsync()
     {
-        if(_installing) return;
+        if (_installing || ExplorerDrive.Installed) return;
         try
         {
-            if(!ExplorerDrive.Installed)
-            {
                 _installing=true;
                 EnableDriver.IsEnabled=OpenExplorerButton.IsEnabled=false;
                 var file=Path.Combine(AppContext.BaseDirectory,"Extras","Dokan_x64.msi");
+                if (!File.Exists(file))
+                    throw new IOException("This portable build can browse and copy files in Nearline. Use the full installer to add the optional read-only File Explorer drive.");
                 var hash=await Task.Run(()=>
                 {
                     using var stream=File.OpenRead(file);
@@ -195,7 +195,25 @@ public partial class MainWindow
                 if(install.ExitCode!=0 || !ExplorerDrive.Installed) throw new IOException($"Dokan installation stopped. Windows code {install.ExitCode}.");
                 UpdateDriverHelp();
                 SetNotice("Explorer support is ready.");
-            }
+        }
+        catch(Win32Exception error) when(error.NativeErrorCode==1223) { SetNotice("Explorer setup canceled."); }
+        catch(Exception error) when(IsBrowseError(error)||error is Win32Exception or ArgumentException)
+        { SetNotice(error.Message); }
+        finally
+        {
+            _installing=false;
+            EnableDriver.IsEnabled=true;
+            if(_mountTask.IsCompleted) OpenExplorerButton.IsEnabled=true;
+        }
+    }
+
+    private async void Explorer_Click(object sender,RoutedEventArgs e)
+    {
+        if (_installing) return;
+        await InstallExplorerSupportAsync();
+        if (!ExplorerDrive.Installed) return;
+        try
+        {
             if(_reader is not { } reader || _view?.Node is not >0) return;
             if(_mounted is {Running:true} mount)
             {

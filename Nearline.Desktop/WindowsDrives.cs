@@ -61,6 +61,7 @@ internal static class WindowsDrives
             if (share.Description is { } label && label.StartsWith(Marker, StringComparison.Ordinal))
             {
                 var tail = label[Marker.Length..];
+                if (tail == "edits " + account.User?.Value) return "Selected location";
                 if (tail.Length > 2 && char.IsAsciiLetterUpper(tail[0]) && tail[1..] == " " + account.User?.Value)
                     return tail[0] + @":\";
             }
@@ -108,42 +109,66 @@ internal static class WindowsDrives
             IPAddress.TryParse(host, out var address) && address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork;
     }
 
-    // Only the letter of an existing local disk and the current Windows SID
-    // are substituted. No peer name, path, password or user-supplied script.
-    internal static string ShareCommand(string root, bool stop)
+    internal static string ShareCommand(string? location, IPAddress? local, IPAddress? peer, bool stop)
     {
-        if (root.Length != 3 || !char.IsAsciiLetterUpper(root[0]) || root[1..] != @":\" ||
-            (!stop && new DriveInfo(root).DriveType != DriveType.Fixed))
-            throw new IOException("Choose an available internal drive.");
         using var user = WindowsIdentity.GetCurrent();
         var sid = user.User?.Value ?? throw new IOException("Could not identify your Windows account.");
-        var label = Marker + root[0] + " " + sid;
-        if (!IPAddress.TryParse(LanSession.LocalAddressLabel(), out var local) && !stop)
-            throw new IOException("Connect to your home network and try again.");
-        var command = $$"""
+        var label = Marker + "edits " + sid;
+        var rule = "Nearline-Editable-" + sid;
+        var path = stop ? "" : Path.TrimEndingDirectorySeparator(Path.GetFullPath(location ??
+            throw new IOException("Choose a local folder or drive.")));
+        if (!stop && (!Directory.Exists(path) || path.StartsWith(@"\\") ||
+            new DriveInfo(Path.GetPathRoot(path)!).DriveType is not (DriveType.Fixed or DriveType.Removable)))
+            throw new IOException("Choose a folder on a drive connected to this PC.");
+        if (!stop && (local?.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork ||
+            peer is null || !LanSession.IsOtherLanAddress(peer) || local.Equals(peer)))
+            throw new IOException("Connect to the other PC before allowing edits.");
+
+        var setup = $$"""
             $ErrorActionPreference = 'Stop'
             $env:PSModulePath = Join-Path $PSHOME 'Modules'
             $account = [Security.Principal.WindowsIdentity]::GetCurrent()
             if ($account.User.Value -ne '{{sid}}') { exit 21 }
             $name = '{{ShareName}}'
-            $path = '{{root}}'
+            $path = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.Unicode.GetBytes(path))}}'))
             $label = '{{label}}'
+            $rule = '{{rule}}'
+            function Remove-ShareFirewallRule {
+                if (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue) {
+                    Remove-NetFirewallRule -Name $rule
+                }
+            }
             $existing = Get-SmbShare -Name $name -ErrorAction SilentlyContinue
 
             """;
-        return command + (stop ? """
-            if (!$existing -or !$existing.Temporary -or $existing.Description -cne $label -or $existing.Path -ne $path) { exit 22 }
-            Remove-SmbShare -Name $name -Force
+        return setup + (stop ? $$"""
+            if ($existing) {
+                if (!$existing.Temporary -or ($existing.Description -cne $label -and
+                    $existing.Description -cnotmatch '^{{Marker}}[A-Z] {{sid}}$')) { exit 22 }
+                Remove-SmbShare -Name $name -Force
+            }
+            Remove-ShareFirewallRule
             """ : $$"""
             if ($existing) { exit 22 }
-            if ([IO.DriveInfo]::new($path).DriveType -ne 'Fixed') { exit 23 }
-            $adapter = Get-NetIPAddress -AddressFamily IPv4 -IPAddress '{{local}}'
-            if (!(Get-NetConnectionProfile -InterfaceIndex $adapter.InterfaceIndex | Where-Object NetworkCategory -eq 'Private')) { exit 24 }
-            New-SmbShare -Name $name -Path $path -Description $label -FullAccess $account.Name -Temporary -EncryptData $true -ConcurrentUserLimit 1 -CachingMode None | Out-Null
+            if (!(Test-Path -LiteralPath $path -PathType Container)) { exit 23 }
+            if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($path)).DriveType -notin @('Fixed','Removable')) { exit 23 }
+            for ($folder = Get-Item -LiteralPath $path -Force; $folder; $folder = $folder.Parent) {
+                if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 23 }
+            }
+            $adapter = Get-NetIPAddress -AddressFamily IPv4 -IPAddress '{{local}}' -ErrorAction SilentlyContinue
+            if (!$adapter) { exit 24 }
+            Remove-ShareFirewallRule
+            try {
+                New-NetFirewallRule -Name $rule -DisplayName 'Nearline editable file share' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 445 -LocalAddress '{{local}}' -RemoteAddress '{{peer}}' -InterfaceAlias $adapter.InterfaceAlias -Profile Any -EdgeTraversalPolicy Block | Out-Null
+                New-SmbShare -Name $name -Path $path -Description $label -ChangeAccess $account.Name -Temporary -EncryptData $true -CachingMode None -FolderEnumerationMode AccessBased | Out-Null
+            } catch {
+                Remove-ShareFirewallRule
+                throw
+            }
             """);
     }
 
-    internal static async Task SetShareAsync(string root, bool stop)
+    internal static async Task SetShareAsync(string? location, IPAddress? local = null, IPAddress? peer = null, bool stop = false)
     {
         var settings = new ProcessStartInfo
         {
@@ -155,8 +180,8 @@ internal static class WindowsDrives
         };
         settings.ArgumentList.Add("-NoProfile");
         settings.ArgumentList.Add("-NonInteractive");
-        settings.ArgumentList.Add("-Command");
-        settings.ArgumentList.Add(ShareCommand(root, stop));
+        settings.ArgumentList.Add("-EncodedCommand");
+        settings.ArgumentList.Add(Convert.ToBase64String(Encoding.Unicode.GetBytes(ShareCommand(location, local, peer, stop))));
         using var setup = Process.Start(settings) ?? throw new IOException("Could not start Windows sharing.");
         await setup.WaitForExitAsync();
         if (setup.ExitCode != 0)
@@ -164,13 +189,13 @@ internal static class WindowsDrives
             {
                 21 => "Use the same Windows account for administrator approval and sharing.",
                 22 => "The Windows share changed. Refresh to check its status.",
-                23 => "Choose an available internal drive.",
-                24 => "Set your trusted home connection to Private in Windows Network settings first.",
+                23 => "Choose an available local drive or a folder that is not a link.",
+                24 => "The connection changed. Reconnect both PCs and try again.",
                 _ => $"Windows could not {(stop ? "stop" : "start")} sharing. Check administrator access and the Windows Server service. Code {setup.ExitCode}."
             });
     }
 
-    internal static Mapping Map(IntPtr owner, IPAddress address, string letter, bool prompt)
+    internal static Mapping Map(IntPtr owner, IPAddress address, string letter)
     {
         if (!LanSession.IsOtherLanAddress(address)) throw new IOException("Enter the other PC’s IPv4 address on this LAN.");
         if (letter is not [>= 'D' and <= 'Z', ':'] || ReadMapping(letter, out _) != 2250)
@@ -181,13 +206,13 @@ internal static class WindowsDrives
         var lookup = WNetGetProviderName(0x00020000, provider, ref length); // WNNC_NET_LANMAN
         if (lookup != 0) throw new Win32Exception(lookup);
         var resource = new Resource { Type = 1, Local = letter, Remote = remote, Provider = provider.ToString() };
-        const uint temporary = 4, interactive = 8, ask = 16;
-        var code = WNetAddConnection3(owner, ref resource, null, null, temporary | interactive | (prompt ? ask : 0));
+        const uint temporary = 4, interactive = 8;
+        var code = WNetAddConnection3(owner, ref resource, null, null, temporary | interactive);
         if (code != 0) throw new IOException(code switch
         {
             1223 => "Windows sign-in canceled.",
-            5 or 86 or 1326 or 1327 => "Choose “Ask for sign-in” and use the account and password of the sharing PC. A Windows Hello PIN works only on that PC.",
-            53 or 64 or 67 or 1231 => "Couldn’t reach the shared drive. Check the address, Share drive and Private network file sharing on the other PC.",
+            5 or 86 or 1326 or 1327 => "Use the sharing PC’s Windows account and password. A Windows Hello PIN works only on that PC.",
+            53 or 64 or 67 or 1231 => "Couldn’t reach the shared drive. Keep both PCs connected and choose Allow edits on the other PC.",
             1219 => "Windows already uses another account for this PC. Close its other network connections before switching accounts.",
             85 => "The drive letter was taken. Refresh to pick another letter.",
             _ => new Win32Exception(code).Message

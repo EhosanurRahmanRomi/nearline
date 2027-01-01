@@ -42,7 +42,7 @@ public partial class MainWindow
         OfferButton.Content = disk is null ? "Share drive" : "Share " + disk[..2];
         OfferButton.IsEnabled = selected is not null && active is not null && disk is not null;
         QuickPeer.Text = active is null ? "Turn on Ready on both PCs" :
-            selected is null ? (_visiblePeers.Length > 1 ? "Choose a PC in Transfers" : "Waiting for a nearby PC…") :
+            selected is null ? (_visiblePeers.Length > 1 ? "Choose a PC at the top of this page" : "Waiting for a nearby PC…") :
             $"{selected.Name}   ·   {selected.Address}";
         QuickTrust.Text = selected is null ? "Use Nearline 1.6 or later on both Windows PCs for File Explorer." :
             $"Check the other PC shows ID {Code(selected.Fingerprint)}. Share visible files for browsing and copying only.";
@@ -104,6 +104,10 @@ public partial class MainWindow
             DrivesNav_Click(DrivesNav, new RoutedEventArgs());
             RemoteTitle.Text = $"{offer.Host.Name}   ·   {offer.Label}";
             _ = BrowseAsync("root");
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (_reader == reader && DrivesPage.IsVisible) BrowsePanel.BringIntoView(new Rect(0, 0, 1, 1));
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
         });
     }
 

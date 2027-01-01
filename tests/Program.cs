@@ -100,6 +100,31 @@ try{await third.WaitAsync(TimeSpan.FromSeconds(5));}catch(Exception e)when(e is 
 await failed.Task.WaitAsync(TimeSpan.FromSeconds(5));
 Check(!File.Exists(Path.Combine(target,"binary (1).bin")),"disconnect cancels ongoing copy");
 
+var declineEdit = new TaskCompletionSource<WritableDriveRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+void DeclineEdit(WritableDriveRequest request) { declineEdit.TrySetResult(request); request.Answer(false); }
+b.WritableDriveRequested += DeclineEdit;
+peer = await a.ConnectAsync(IPAddress.Loopback, pb);
+try { await a.RequestWritableDriveAsync(peer, token); throw new Exception("Edit rejection was ignored."); }
+catch (IOException error) { Check(error.Message.Contains("declined"), "Ready edit access must be approved"); }
+Check((await declineEdit.Task.WaitAsync(token)).Peer.Fingerprint == a.Fingerprint, "edit request shows authenticated identity");
+b.WritableDriveRequested -= DeclineEdit;
+
+var withdrawnEdit = new TaskCompletionSource<WritableDriveRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+void HoldEdit(WritableDriveRequest request) => withdrawnEdit.TrySetResult(request);
+b.WritableDriveRequested += HoldEdit;
+using (var canceled = CancellationTokenSource.CreateLinkedTokenSource(token))
+{
+    var request = a.RequestWritableDriveAsync(peer, canceled.Token);
+    var received = await withdrawnEdit.Task.WaitAsync(token);
+    canceled.Cancel();
+    try { await request; } catch (OperationCanceledException) { }
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+    using var stopWaiting = CancellationTokenSource.CreateLinkedTokenSource(received.Cancellation, deadline.Token);
+    try { await Task.Delay(Timeout.Infinite, stopWaiting.Token); } catch (OperationCanceledException) { }
+    Check(received.Cancellation.IsCancellationRequested, "withdrawing a request cancels the owner’s approval");
+}
+b.WritableDriveRequested -= HoldEdit;
+
 var key=ExtremeLink.Generate();
 Check(ExtremeLink.Normalize($"{key[..4]}-{key[4..8]} {key[8..]}".ToLowerInvariant())==key,"normalized session code");
 try { ExtremeLink.Normalize("000000000000"); throw new Exception("bad key accepted"); }
@@ -121,6 +146,11 @@ while (hotspot.Peers().Length==0 || guest.Peers().Length==0) await Task.Delay(40
 var hostPeer=guest.Peers().Single();
 var guestPeer=hotspot.Peers().Single();
 Check(hotspot.IsPaired(guestPeer) && guest.IsPaired(hostPeer),"mutual pairing on direct route");
+static void ApprovePairedEdit(LanSession session, WritableDriveRequest request) => request.Answer(session.IsPaired(request.Peer));
+hotspot.WritableDriveRequested += request => ApprovePairedEdit(hotspot, request);
+guest.WritableDriveRequested += request => ApprovePairedEdit(guest, request);
+await Task.WhenAll(hotspot.RequestWritableDriveAsync(guestPeer, token), guest.RequestWritableDriveAsync(hostPeer, token));
+Check(true, "both Extreme peers can approve editing at the same time");
 await using(var extra=new LanSession("Third",Make("extra"),cc,port:NextPort(),direct:ClientLink(key)))
 {
     await Task.Delay(1700,token);

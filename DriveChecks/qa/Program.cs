@@ -73,3 +73,108 @@ await Task.Delay(500);
 Check(!Directory.Exists(mountPoint),"unmounted cleanly");
 reader.Disconnect();
 try{await host;}catch(IOException){}
+
+foreach (var extreme in new[] { false, true })
+{
+    var mode = extreme ? "Extreme" : "Ready";
+    var isolated = Make("edit-" + Guid.NewGuid().ToString("N"));
+    var first = Directory.CreateDirectory(Path.Combine(isolated, "first")).FullName;
+    var second = Directory.CreateDirectory(Path.Combine(isolated, "second")).FullName;
+    var pa = Port();
+    var pb = Port();
+    var code = ExtremeLink.Generate();
+    await using var firstSession = new LanSession("Editable host", first, certA, IPAddress.Loopback, pa, false,
+        extreme ? new ExtremeLink(code, IPAddress.Loopback) : null);
+    await using var secondSession = new LanSession("Editable guest", second, certB, IPAddress.Loopback, pb, false,
+        extreme ? new ExtremeLink(code, IPAddress.Loopback, IPAddress.Loopback, pa) : null);
+    if (!extreme) await secondSession.ConnectAsync(IPAddress.Loopback, pa);
+    while (firstSession.Peers().Length == 0 || secondSession.Peers().Length == 0) await Task.Delay(35, stop.Token);
+    var firstPeer = firstSession.Peers().Single();
+    var secondPeer = secondSession.Peers().Single();
+    using var firstShare = new EditShare(first);
+    using var secondShare = new EditShare(second);
+    firstSession.EditMountRequested += request => request.Approve(firstShare);
+    secondSession.EditMountRequested += request => request.Approve(secondShare);
+    var clients = await Task.WhenAll(firstSession.OpenEditDriveAsync(firstPeer, stop.Token),
+        secondSession.OpenEditDriveAsync(secondPeer, stop.Token));
+    using var firstClient = clients[0];
+    using var secondClient = clients[1];
+    try { firstClient.Stat(@"..\first"); throw new Exception("Traversal escaped the approved folder."); }
+    catch (IOException error) when ((error.HResult & 0xffff) == 5) { Check(true, mode + " rejects traversal"); }
+
+    if (extreme)
+    {
+        var outside = Path.Combine(isolated, "outside.txt");
+        File.WriteAllText(outside, "private");
+        try
+        {
+            var junction = Path.Combine(second, "outside");
+            var link = new System.Diagnostics.ProcessStartInfo("cmd.exe")
+            { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
+            foreach (var part in new[] { "/d", "/c", "mklink", "/j", junction, isolated }) link.ArgumentList.Add(part);
+            using var process = System.Diagnostics.Process.Start(link)!;
+            process.WaitForExit();
+            Check(process.ExitCode == 0, "test junction created");
+            try { firstClient.Stat(@"outside\outside.txt"); throw new Exception("Junction escaped the approved folder."); }
+            catch (IOException error) when ((error.HResult & 0xffff) == 5) { Check(true, "junction traversal rejected"); }
+            Directory.Delete(junction);
+        }
+        finally { File.Delete(outside); }
+        var systemDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        using var desktopShare = new EditShare(systemDesktop);
+        Check(true, "host accepts the actual OneDrive Desktop root without following a junction");
+    }
+
+    var firstLetter = WindowsDrives.Inspect().Free ?? throw new Exception("No free letter");
+    using var outgoing = new EditableExplorerDrive(firstClient, firstLetter);
+    async Task CheckMount(string letter, string expected, string description)
+    {
+        var drive = new DriveInfo(letter + @"\");
+        var deadline = Environment.TickCount64 + 5000;
+        string? actual = null;
+        do
+        {
+            try { actual = drive.IsReady ? drive.VolumeLabel : null; }
+            catch (IOException) { actual = null; }
+            if (actual == expected) break;
+            await Task.Delay(100, stop.Token);
+        } while (Environment.TickCount64 < deadline);
+        Check(actual == expected, $"{description} at {letter} (label: {actual ?? "not ready"})");
+    }
+    await CheckMount(firstLetter, "Nearline - Editable guest", mode + " first writable Windows mount");
+    var secondLetter = WindowsDrives.Inspect().Free ?? throw new Exception("No second free letter");
+    using var incoming = new EditableExplorerDrive(secondClient, secondLetter);
+    await CheckMount(secondLetter, "Nearline - Editable host", mode + " reverse writable Windows mount");
+    async Task Exercise(string drive, string host)
+    {
+        var folder = drive + @"\New folder";
+        Directory.CreateDirectory(folder);
+        var original = Path.Combine(folder, "test.txt");
+        var data = RandomNumberGenerator.GetBytes(3 * EditDriveClient.BlockSize + 17);
+        await File.WriteAllBytesAsync(original, data);
+        Check(File.ReadAllBytes(Path.Combine(host, "New folder", "test.txt")).SequenceEqual(data), mode + " Windows drive write reaches host");
+        Check(File.ReadAllBytes(original).SequenceEqual(data), mode + " Windows drive read matches bytes");
+        using (var modify = File.Open(original, FileMode.Open, FileAccess.Write))
+        {
+            modify.Position = 123;
+            modify.WriteByte(42);
+            modify.SetLength(912);
+        }
+        var renamed = Path.Combine(folder, "renamed.txt");
+        File.Move(original, renamed);
+        Check(File.ReadAllBytes(Path.Combine(host, "New folder", "renamed.txt")) is { Length: 912 } changed && changed[123] == 42,
+            mode + " Windows drive edit, truncate and rename");
+        File.Delete(renamed);
+        Directory.Delete(folder);
+        Check(!Directory.Exists(Path.Combine(host, "New folder")), mode + " Windows drive file and folder delete");
+    }
+
+    await Exercise(firstLetter, second);
+    secondShare.Dispose();
+    try { firstClient.Stat(""); throw new Exception("Revoked drive remained readable."); }
+    catch (Exception error) when (error is IOException or System.Net.Sockets.SocketException)
+    { Check(true, mode + " stopping access revokes the mount connection"); }
+    outgoing.Dispose();
+
+    await Exercise(secondLetter, first);
+}

@@ -10,6 +10,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--version"])
+        {
+            Console.WriteLine(typeof(App).Assembly.GetName().Version?.ToString(3));
+            Shutdown();
+            return;
+        }
         _instance = new Mutex(true, @"Local\Nearline-Desktop-1", out var ownsInstance);
         if (!ownsInstance)
         {

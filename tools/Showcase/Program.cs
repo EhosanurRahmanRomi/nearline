@@ -25,10 +25,10 @@ internal static class Program
         void Show(params string[] ns) { foreach (var n in ns) Get<FrameworkElement>(n).Visibility = Visibility.Visible; }
         void Hide(params string[] ns) { foreach (var n in ns) Get<FrameworkElement>(n).Visibility = Visibility.Collapsed; }
         void Enable(params string[] ns) { foreach (var n in ns) Get<FrameworkElement>(n).IsEnabled = true; }
-        void Snap(string name, int height = 748)
+        void Snap(string name, int height = 748, int width = 1090)
         {
-            var size = new Size(1090, height); root.Measure(size); root.Arrange(new Rect(size)); root.UpdateLayout();
-            var bmp = new RenderTargetBitmap(1635, (int)(height * 1.5), 144, 144, PixelFormats.Pbgra32);
+            var size = new Size(width, height); root.Measure(size); root.Arrange(new Rect(size)); root.UpdateLayout();
+            var bmp = new RenderTargetBitmap((int)(width * 1.5), (int)(height * 1.5), 144, 144, PixelFormats.Pbgra32);
             bmp.Render(root); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
             using var file = File.Create(Path.Combine(outputDir, name + ".png")); enc.Save(file);
         }
@@ -42,7 +42,7 @@ internal static class Program
         Txt("QuickFolder", @"C:\Users\Studio\Downloads\Nearline");
         typeof(MainWindow).GetField("_syncingPeers", flags)!.SetValue(w, true);
         var peers = new[] { new Peer(new string('B', 64), laptop, IPAddress.Parse("192.0.2.24"), 43871, 0) };
-        foreach (var name in new[] { "PeerList", "TextPeerList" }) { var list = Get<System.Windows.Controls.Primitives.Selector>(name); list.ItemsSource = peers; list.SelectedIndex = 0; }
+        foreach (var name in new[] { "PeerList", "TextPeerList", "SharePeerPicker" }) { var list = Get<System.Windows.Controls.Primitives.Selector>(name); list.ItemsSource = peers; list.SelectedIndex = 0; }
         Enable("TextPeerList", "ChooseFilesButton", "SpeedButton", "ConnectButton");
         Hide("EmptyDevices", "EmptyActivity"); Show("PeerList", "DeviceCode", "LinkSummary");
         Txt("LinkSummary", "Wi-Fi link   ·   866 Mbps"); Txt("DeviceCount", "1 ready");
@@ -57,6 +57,7 @@ internal static class Program
         upload.Advance(296_000_000); Rate(upload, 18_400_000d); download.Advance(7_600_000); download.Complete(true, null);
         Rate(download, 7_150_000d);
         rows.Add(upload); rows.Add(download);
+        Hide("HotspotShortcut");
         Snap("transfers", 810);
         Hide("TransfersPage", "EmptyMessages"); Show("TextPage"); Get<RadioButton>("TextNav").IsChecked = true;
         Txt("Heading", "Share text"); Txt("Subheading", "Send a link, note, or other plain text across your local network.");
@@ -66,9 +67,32 @@ internal static class Program
         messages.Add(new IncomingText(laptop, "The recordings are ready. Can you send the plots?"));
         messages.Add(new IncomingText(laptop, "https://example.org/physics/field-notes"));
         Enable("SendTextButton"); Snap("share-text");
-        Hide("TextPage", "SharePanel", "QuickHelp", "WindowsShareAlert", "BrowseEmpty");
+        Hide("TextPage", "BrowsePanel", "SharePanel");
+        Show("DrivesPage"); Get<RadioButton>("DrivesNav").IsChecked = true;
+        Txt("Heading", "Shared files"); Txt("Subheading", "Open the other PC’s files in File Explorer or share a folder from this PC.");
+        Hide("SharePeerLabel", "SharePeerPicker", "DriveConnectionActions");
+        Txt("DrivePeer", laptop + "  ·  ID BBBB BBBB");
+        Txt("HostShareState", "Choose what the other PC can edit.");
+        var locations = Get<ComboBox>("LocalDrivePicker");
+        locations.ItemsSource = new[] { "Shared folder", "Desktop", @"C:\" };
+        locations.SelectedIndex = 0;
+        Txt("LocationLabel", @"C:\Users\Studio\Nearline Shared");
+        Hide("SharePeerLabel", "SharePeerPicker", "DriveConnectionActions", "QuickHelp");
+        Show("DriveConnectByIp");
+        Enable("DriveConnectByIp");
+        Enable("RequestEditsButton", "ConnectSharedDrive", "EditAccessButton");
+        Get<Expander>("ShareInstructions").IsExpanded = true;
+        Snap("writable-drive", 680);
+        Get<Expander>("ShareInstructions").IsExpanded = false;
+        Show("EditInvitationBar");
+        Enable("ApproveEditInvitation", "ShareDesktopInvitation");
+        Txt("EditInvitationTitle", laptop + " (ID BBBB BBBB) requests edit access");
+        Txt("EditInvitationLocation", @"Folder or drive to share: C:\Users\Studio\Nearline Shared");
+        Snap("edit-request", 610, 870);
+        Hide("EditInvitationBar");
+        Hide("EditableShareCard", "ShareInstructions", "QuickHelp", "BrowseEmpty");
         Show("DrivesPage", "BrowsePanel"); Get<RadioButton>("DrivesNav").IsChecked = true;
-        Txt("Heading", "Network drives"); Txt("Subheading", "Browse and copy files in Nearline or Windows File Explorer.");
+
         Txt("RemoteTitle", laptop + "   ·   C:"); Txt("MountNote", "Connected in This PC as Y:   ·   Disconnect to eject.");
         typeof(MainWindow).GetMethod("SetTrail", flags)!.Invoke(w, new object[] { @"C:\Users\Studio\Documents" });
         typeof(MainWindow).GetMethod("SetCapacity", flags)!.Invoke(w, new object[] { new DriveView("", 1, [], 1, 512000000000, 208000000000) });
@@ -91,9 +115,10 @@ internal static class Program
         Show("DeviceCode", "ExtremeActive", "ExtremeProgress", "CodePanel", "ExtremeDot");
         Txt("ExtremeTitle", "5 GHz hotspot ready");
         Txt("ExtremeSummary", "On the second PC, open Extreme mode and enter this code under Connect with Wi-Fi.");
-        Txt("CodeLabel", "Network   " + ExtremeLink.NetworkName("ABCDEFGH2345"));
+        Txt("CodeLabel", "Pairing code");
         Txt("ExtremeCode", "ABCD EFGH 2345");
-        Txt("CodeHelp", "Keep this code private. To join manually, use the code without spaces as the Wi-Fi password.");
+        Txt("WifiPasswordText", "Wi-Fi password  11111111");
+        Txt("CodeHelp", "Join " + ExtremeLink.NetworkName("ABCDEFGH2345") + " using the Wi-Fi password shown here. Then enter the separate pairing code.");
         Get<Button>("ExtremeEnd").Content = "Stop hotspot";
         Snap("pairing", 680);
         Hide("CodePanel", "ExtremeProgress");
@@ -140,7 +165,7 @@ internal static class Program
             dc.DrawRoundedRectangle(ColorOf("#1EFFFFFF"), new Pen(ColorOf("#426DB9B7"), 1), new Rect(x - 13, y - 55, width + 26, height + 68), 24, 24);
             dc.DrawEllipse(ColorOf("#93F0C9"), null, new Point(x + 15, y - 26), 5, 5);
             Label("Extreme mode", x + 30, y - 40, 18, "#ECFAFF", FontWeights.SemiBold);
-            Label("Windows 1.7", x + width - 117, y - 37, 16, "#C3DEE8", FontWeights.Normal);
+            Label("Windows 1.9.1", x + width - 123, y - 37, 16, "#C3DEE8", FontWeights.Normal);
             dc.DrawRectangle(new VisualBrush(card) { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, width, height) }, null, new Rect(x, y, width, height));
         }
         var output = new RenderTargetBitmap(1785, 654, 144, 144, PixelFormats.Pbgra32); output.Render(cover);

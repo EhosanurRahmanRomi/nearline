@@ -11,7 +11,7 @@ internal sealed class ConnectWindow : Window
 {
     public IPAddress? Address { get; private set; }
 
-    public ConnectWindow()
+    public ConnectWindow(string? lastAddress = null)
     {
         Title = "Connect by IP";
         Width = 422;
@@ -26,11 +26,11 @@ internal sealed class ConnectWindow : Window
         panel.Children.Add(new TextBlock { Text = "Find the other PC", Style = (Style)FindResource("H2") });
         panel.Children.Add(new TextBlock
         {
-            Text = "On the other PC, turn on Ready and copy its IPv4 address from Settings.",
+            Text = "On the other PC, click Find nearby PCs and copy its address from Settings.",
             Style = (Style)FindResource("Body"),
             Margin = new Thickness(0, 6, 0, 12)
         });
-        var box = new TextBox { FontSize = 15, Padding = new Thickness(7), MaxLength = 15 };
+        var box = new TextBox { FontSize = 15, Padding = new Thickness(7), MaxLength = 15, Text = lastAddress ?? "" };
         AutomationProperties.SetName(box, "IPv4 address");
         panel.Children.Add(box);
         var error = new TextBlock
@@ -64,6 +64,6 @@ internal sealed class ConnectWindow : Window
         actions.Children.Add(accept);
         panel.Children.Add(actions);
         Content = panel;
-        Loaded += (_, _) => box.Focus();
+        Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
     }
 }

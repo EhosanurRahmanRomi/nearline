@@ -27,12 +27,15 @@ internal sealed class DirectWifi : IAsyncDisposable
     public string Code { get; }
     public string NetworkName => ExtremeLink.NetworkName(Code);
     public ExtremeLink Link { get; private set; } = null!;
+    public string WifiPassword { get; }
 
-    public DirectWifi(DirectMode mode, string code)
+    public DirectWifi(DirectMode mode, string code, string wifiPassword = "")
     {
         Mode = mode;
         Hosting = mode is DirectMode.FiveGHz or DirectMode.Offline or DirectMode.Existing;
         Code = Hosting ? ExtremeLink.Generate() : ExtremeLink.Normalize(code);
+        WifiPassword = mode is DirectMode.Existing or DirectMode.CurrentWifi || wifiPassword.Length == 0
+            ? Code : WifiJoin.ValidatePassword(wifiPassword);
     }
 
     public async Task StartAsync(CancellationToken token)
@@ -54,12 +57,12 @@ internal sealed class DirectWifi : IAsyncDisposable
             var settings = _publisher.Advertisement.LegacySettings;
             settings.IsEnabled = true;
             settings.Ssid = NetworkName;
-            settings.Passphrase = new PasswordCredential { Password = Code };
+            settings.Passphrase = new PasswordCredential { Password = WifiPassword };
             _publisher.Start();
         }
         else if (Mode == DirectMode.Join)
         {
-            _adapter = (await WifiJoin.ConnectAsync(Code, token)).ToString();
+            _adapter = (await WifiJoin.ConnectAsync(Code, WifiPassword, token)).ToString();
             // WLAN reports association before Windows replaces the previous DHCP lease.
             await Task.Delay(900, token);
         }
@@ -136,7 +139,7 @@ internal sealed class DirectWifi : IAsyncDisposable
         var settings = new NetworkOperatorTetheringSessionAccessPointConfiguration
         {
             Ssid = NetworkName,
-            Passphrase = Code,
+            Passphrase = WifiPassword,
             Band = TetheringWiFiBand.FiveGigahertz,
             PerformancePriority = TetheringWiFiPerformancePriority.TetheringOverStation,
             AuthenticationKind = TetheringWiFiAuthenticationKind.Wpa2

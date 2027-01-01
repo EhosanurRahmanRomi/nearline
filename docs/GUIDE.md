@@ -2,12 +2,12 @@
 
 Nearline shares files and plain text directly between Windows PCs and Android phones on the same home network. The Windows x64 setup includes the .NET desktop runtime. The Android APK supports Android 10 and later.
 
-[Download Nearline](https://github.com/EhosanurRahmanRomi/nearline/releases/tag/v1.7.0) · [Connect two PCs with Extreme mode](#extreme-mode) · [Open a drive in Explorer](#see-the-other-pcs-drive-in-file-explorer) · [Test speed](#measure-your-network-speed)
+[Download Nearline](https://github.com/EhosanurRahmanRomi/nearline/releases/tag/v1.9.1) · [Connect two PCs with Extreme mode](#extreme-mode) · [Open a drive in Explorer](#see-the-other-pcs-drive-in-file-explorer) · [Test speed](#measure-your-network-speed)
 
 ## Send a file
 
-1. Install Nearline on both devices and connect them to the same home Wi-Fi.
-2. Open Nearline and select **Ready** on both devices. If Windows Firewall prompts you, allow Nearline on **Private networks** for your trusted home connection. Keep the Android app open during transfers.
+1. Open Nearline on both devices and connect them to the same home Wi-Fi. If you have the portable Windows EXE, double-click it to start.
+2. Select **Find nearby PCs** on Windows or **Ready** on Android. If Windows Firewall prompts you, allow Nearline on **Private networks** for your trusted home connection. Keep the Android app open during transfers.
 3. Wait for the other device to appear under **Devices**. On Windows, drag files from File Explorer into the drop box. **Choose files** works on either platform. Nearline selects the other device automatically when it is the only one available. With several Ready devices, select a destination first.
 4. Check **Transfer activity** for delivery. Both devices can send and receive at the same time.
 
@@ -19,13 +19,13 @@ Files arrive in the **Nearline** folder inside **Downloads** by default. Use **C
 
 ## Extreme mode
 
-Install the Windows 1.7 build on **both PCs**. Finish any transfers and disconnect shared drives first. Extreme mode takes the place of Ready for this session. Joining a hotspot can disconnect the second laptop from its usual Wi-Fi.
+Open a current Nearline build on **both PCs**. Finish any transfers and disconnect shared drives first. Extreme mode takes the place of Ready for this session. Joining a hotspot can disconnect the second laptop from its usual Wi-Fi.
 
 ![Extreme mode. The host controls are on the left and the code entry box is on the right.](screenshots/extreme.png)
 
 1. On one laptop open **Extreme mode**. Leave **5 GHz** selected and click **Turn on hotspot**. This uses [Windows per-session hotspot settings](https://learn.microsoft.com/en-us/uwp/api/windows.networking.networkoperators.networkoperatortetheringsessionaccesspointconfiguration?view=winrt-26100) on Windows 11 24H2 or later with compatible hardware. Windows shares the host’s internet connection and prioritizes the hotspot, which can affect the host’s usual Wi-Fi. The temporary settings leave the saved hotspot configuration intact.
-2. On the other laptop open **Extreme mode → Connect with Wi-Fi**, type the 12-character code shown on the first screen and click **Connect**. You can include spaces. Keep the code private. The host waits five minutes for the initial pairing.
-3. After pairing, either PC can send files, folders and text. For a drive, select **Drives → Share C:** on the PC holding the files. The paired PC accepts a read-only drive automatically unless you clear the checkbox in Extreme mode. Your own drive stays private until you explicitly share it. File Explorer integration requires Dokan on the receiver.
+2. On the other laptop open **Extreme mode → Connect with Wi-Fi**, type the 12-character pairing code shown on the first screen and click **Connect**. You can include spaces. If the host entered a custom Wi-Fi password, enter it under **Enter a custom Wi-Fi password**. The host waits five minutes for the initial pairing.
+3. After pairing, either PC can send files, folders and text. Use **Share or edit files** to open the Drives page. Choose **Allow edits** for a writable Explorer share or **Share C:** under **Share for browsing only** to offer a read-only view.
 4. Try **Test speed** once from each PC, one at a time. It compares one, two and four upload streams for large transfers. For a fair comparison, copy the same large file in each mode. Explorer uses separate, buffered reads. For bulk transfers try **Copy to this PC** or drag and drop. Actual speed depends on both adapters, distance, interference and storage.
 5. Use **Stop hotspot** or **End session** when done. Nearline stops a hotspot that it created. If Windows remains on a different Wi-Fi network, reconnect to your usual one in **Wi-Fi settings**.
 
@@ -33,13 +33,13 @@ Install the Windows 1.7 build on **both PCs**. Finish any transfers and disconne
 | --- | --- |
 | [![Example code shown on the host](screenshots/pairing.png)](screenshots/pairing.png) | [![Connected device, direct route and speed test](screenshots/connected.png)](screenshots/connected.png) |
 
-The pictures show sample data. Use the code on your own host screen. It also serves as the Wi-Fi password for a hotspot created by Nearline, so keep it out of screenshots and issue reports.
+Before starting a hotspot, expand **Use a custom Wi-Fi password** to choose its password for this session. Use 8–63 printable ASCII characters with no spaces at the ends. The field accepts a simple password such as `11111111`. Leaving it empty uses the generated password. Use a stronger password around people you do not trust. Keep the 12-character pairing code private even if you set a different Wi-Fi password.
 
 ### Other connection options
 
 - **Offline · Wi-Fi Direct** creates a local access point on compatible Windows adapters without sharing internet. Windows picks the band. Turn off Windows Mobile hotspot first. [Microsoft Wi-Fi Direct desktop sample](https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/WiFiDirectLegacyAP)
 - **Existing hotspot** uses Mobile hotspot already running on the host. On the other PC, join that network in Windows with its usual Wi-Fi password. Check **Use current Wi-Fi** in Nearline, enter the separate Nearline code and click **Connect**. The hotspot stays on after Nearline exits.
-- If automatic Wi-Fi connection fails with a Nearline-created network, join the displayed network in Windows using the code without spaces as its password. Then check **Use current Wi-Fi**, enter the same code and click **Connect**. If pairing times out, check that Windows Firewall allows Nearline on the hotspot connection on both laptops.
+- If automatic Wi-Fi connection fails, join the displayed network in Windows with the displayed Wi-Fi password. In Nearline, select **Use current Wi-Fi**, enter the pairing code and click **Connect**. If pairing times out, check that Windows Firewall allows Nearline on the hotspot connection on both laptops.
 
 In Extreme mode, Nearline binds to the selected IPv4 interface and uses TCP 43871 without UDP discovery. The joining PC contacts the hotspot host. Both prove possession of the code using HMAC-SHA256 over the two TLS certificate fingerprints and a role label. Each side pins one peer for the session. Starting a new session generates a new code. Ordinary Ready mode still uses LAN discovery. Existing Windows SMB shares are managed separately.
 
@@ -71,7 +71,6 @@ Install Nearline 1.6 or later on both Windows PCs. On the receiver leave **Enabl
 
 Use Ctrl or Shift to select multiple items and click **Copy to this PC**. Nearline copies to the configured receive folder. The bottom bar stays visible on all pages with current progress, speed and estimated time left. Click **Details** for activity or **Cancel** for an in-app drive copy. While copying in Nearline 1.6 you can continue navigating. Explorer reads display current activity on the Drives page. Windows manages Explorer copy progress and cancellation.
 
-The two modes are independent. A previous Windows SMB share stays active until you stop it separately or restart the host. **Stop Windows share** is available on the Drives page. Windows sign-in and writable SMB mapping are under **Advanced**.
 
 Explorer integration uses [DokanNet](https://www.nuget.org/packages/DokanNet/2.3.0.3) and the [Dokan 2.3.1 x64 driver](https://github.com/dokan-dev/dokany/releases/tag/v2.3.1.1000). The installer includes the unmodified signed MSI. Setup and the app check its SHA-256 before starting installation. See [installer/Licenses](../installer/Licenses) for license information. The driver can be removed separately from Installed apps.
 
@@ -86,22 +85,21 @@ Install Nearline 1.5 or later on both Windows PCs. This option uses the existing
 
 This view allows the selected recipient to browse and copy readable, visible files on the offered drive. The source stays read-only. Windows permissions apply. Hidden files, system items, dot-prefixed names and reparse points such as junctions are excluded, including inside copied folders. The receiver can keep copies it has already downloaded. Invitations expire after 70 seconds. The host opens the connection to the selected device, validates its certificate, and uses directory item numbers scoped to each view. The recipient cannot supply a local path. Device discovery is unauthenticated, so check both device IDs before sharing. Use only on a trusted LAN.
 
-The separate Windows share can stay active even when a Nearline session ends. Use **Stop Windows share** if you previously turned it on and no longer need it.
 
 GitHub references reviewed for the design include [LocalSend's protocol](https://github.com/localsend/protocol/blob/main/README.md) for local discovery and device identity, [KeibiDrop](https://github.com/KeibiSoft/KeibiDrop) for on-demand copies, [Upgopher](https://github.com/wanetty/upgopher) for read-only browsing and [SSHFS-Win](https://github.com/winfsp/sshfs-win) for comparison with driver-based mapping.
 
-## Advanced Windows SMB mapping with write access
+## Edit files in Windows Explorer
 
-Expand **Drives → Advanced** to use this option on your own trusted network. A mapped drive changes the original files, including deletions. **Ready** alone never shares a drive.
+Use Nearline 1.9.1 on both PCs. Select **Find nearby PCs** on each laptop on your home Wi-Fi, or connect through **Extreme mode**.
 
-1. On the PC holding the files, open **Drives**. Use **Network settings** to mark your trusted home connection Private. In **Sharing settings**, enable **File and printer sharing** under Private networks. Leave password-protected sharing on. If Ready stops finding devices after switching profiles, allow Nearline on Private networks in Windows Firewall.
-2. Choose a local drive such as `C:\`. Click **Share drive**, review the warning and approve Windows PowerShell with the same Windows administrator account. Note the address shown next to **This PC**.
-3. On the other PC open **Drives**. Ready fills in the selected PC’s address when available. You can also type it directly. Compare the address to the sharing PC and click **Map as**. Nearline picks a free drive letter and opens File Explorer. If needed, select **Ask for sign-in** and enter the sharing PC’s account and password in Windows. A Windows Hello PIN is local to its PC.
-4. Save and close open files. **Disconnect** removes the local mapping. **Stop sharing** on the host ends access. Closing Nearline or going offline leaves Windows sharing active. Signing out clears the mapping. Restarting the host clears its temporary share. Stop sharing before uninstalling.
+1. Select **Drives → Open other PC’s files**. Nearline selects the other PC automatically when it’s the only one online.
+2. On the PC holding the files, click **Allow edits** in the request, or click **Share Desktop** to open that PC’s actual Desktop, including a OneDrive-backed Desktop. Select a whole drive on the Drives page or use **Choose folder** to change the approved location.
+3. File Explorer opens a writable drive without asking for a Windows username or password. Repeat from the other laptop for two-way access. Create, edit, rename and delete are applied to the originals under the sharing PC’s current Windows account.
+4. **Stop sharing**, going offline or closing Nearline ends the new edit session. **Disconnect** on the receiver ejects its drive.
 
-Repeat with the PCs reversed to work in both directions. Windows file permissions still apply. The share is available to the host account over reachable network interfaces, so treat the account password as sensitive. Selecting a device in Nearline does not restrict the share to that computer. The app never changes your firewall, network profile or file permissions. A local administrator account, Windows SMB services, a Private home network and a usable Windows network sign-in are required on the sharing PC.
+The receiving laptop uses the signed Dokan driver included in Setup. The first time only, Windows may ask to install it. System permissions still apply. Nearline skips junctions and symbolic links outside the approved location, and protects its local identity data. Some applications require locking or other filesystem features that the virtual drive does not implement.
 
-The host creates one [temporary encrypted SMB share](https://learn.microsoft.com/en-us/powershell/module/smbshare/new-smbshare?view=windowsserver2025-ps) named `NearlineDrive`. The client calls [Windows drive mapping](https://learn.microsoft.com/en-us/windows/win32/api/winnetwk/nf-winnetwk-wnetaddconnection3w) and uses the Windows credential dialog. Nearline never stores your account password. Explorer handles file operations and their speed display. Nearline’s own speed controls apply to the Transfers page.
+For a Windows SMB share created with version 1.8, expand **How to share files**. **Open an existing Nearline share** uses the old Windows credential prompt. **Stop old Windows share** removes the old share from the host.
 
 Related projects reviewed include [Windows Folder Exposer](https://github.com/TABARC-Code/windows-folder-exposer), [map-network-drive](https://github.com/KieraKujisawa/map-network-drive) and [NeoSSHWinManager](https://github.com/gregorkrebs/neosshwinmanager). See also [Windows file sharing help](https://support.microsoft.com/en-us/windows/experience/connectivity-networking/file-sharing-over-a-network-in-windows).
 
@@ -119,11 +117,13 @@ Use **Ready** only on a trusted home network. Ready accepts incoming files autom
 
 ## If the other PC does not appear
 
-Keep both PCs Ready on the same home network. A guest network may isolate the PCs. If discovery is unavailable, use **Connect by IP** and enter the other PC’s IPv4 address shown in its Nearline settings. If Windows Firewall is blocking Nearline, allow the app on the home network’s Private profile. [Windows Firewall guidance](https://support.microsoft.com/en-us/windows/security/firewall/risks-of-allowing-apps-through-windows-firewall)
+Keep both PCs Ready on the same home network. A guest network may isolate the PCs. If discovery is unavailable, open **Drives → Connect by IP** and enter the other PC’s IPv4 address shown in its Nearline settings. If both devices have the same name, use **Settings → Save name** to give each laptop a distinct name. If Windows Firewall is blocking Nearline, allow the app on the home network’s Private profile. [Windows Firewall guidance](https://support.microsoft.com/en-us/windows/security/firewall/risks-of-allowing-apps-through-windows-firewall)
 
 ## Build the app
 
 For a complete walkthrough see [Contributing](../CONTRIBUTING.md). On Windows, `.\build.ps1 -Test -Installer` builds the solution, runs local checks and puts a new setup executable and checksums under `artifacts/`. Use `.\android\build.ps1 -Development` for a separate Android test package. The commands below show the individual build steps.
+
+Run `.\build.ps1 -Portable` to build a single Windows x64 EXE with the .NET runtime included. File transfers and the in-app read-only browser work without Dokan. For drives in File Explorer, use Setup or an existing Dokan installation.
 
 Use the .NET 10 SDK on Windows and Inno Setup 7 to build the installer. From this directory, run the following in PowerShell with `ISCC.exe` available on PATH.
 
@@ -134,7 +134,9 @@ dotnet publish .\Nearline.Desktop\Nearline.Desktop.csproj -c Release -r win-x64 
 ISCC.exe .\installer\Nearline.iss
 ```
 
-The download script checks the SHA-256 and Authenticode signature of the pinned Dokan MSI without running it. The installer is written to `installer/Output`. It uses a per-user installation and adds a Start menu entry. The app data and chosen receive folder are kept outside the installation directory.
+To reproduce the Windows 1.9.1 release Setup EXE with NSIS 3.13, build the payload with `build.ps1 -Portable` and fetch the driver with `installer/Get-Dokan.ps1`. Then compile `installer/Nearline.nsi` with `SOURCE_DIR` set to the repository root, `APP_EXE` set to the portable EXE’s absolute path, and `SETUP_EXE` set to the intended output path.
+
+The driver download script checks the SHA-256 and Authenticode signature of the pinned Dokan MSI without running it. Inno Setup writes its installer to `installer/Output`. It uses a per-user installation and adds a Start menu entry. The app data and chosen receive folder are kept outside the installation directory.
 
 Run `dotnet run --project .\tests\ShareTests.csproj -c Release` from this directory on Windows to exercise invitations, selection checks, file copies, folder copies and cancellation on loopback. The tests generate their own sample data under `work/quicktests`. They use no real C: drive share or external peer.
 
@@ -146,7 +148,7 @@ The native Android app builds with JDK 17, Android SDK Platform 35 and Android S
 
 ## Explorer tests
 
-With Dokan installed, run `dotnet run --project DriveChecks/qa/MountChecks.csproj -c Release` to exercise a temporary read-only test disk from two local clients. Run `dotnet run --project DriveChecks/ui/UiTests.csproj -c Release` to exercise navigation, selection, scroll position, progress and teardown. The fixtures live under `work/mount` in the working directory. Neither test offers your actual C: drive.
+With Dokan installed, run `dotnet run --project DriveChecks/qa/MountChecks.csproj -c Release` to exercise temporary read-only and writable Windows test drives with two local clients. Run `dotnet run --project DriveChecks/ui/UiTests.csproj -c Release` to exercise navigation, selection, scroll position, progress and teardown. The fixtures live under `work/mount` in the working directory. Neither test offers your actual C: drive.
 
 ## Network design
 

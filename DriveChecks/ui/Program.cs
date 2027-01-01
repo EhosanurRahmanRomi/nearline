@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+
 using Nearline.Core;
 using Nearline.Desktop;
 using System.Reflection;
@@ -64,6 +65,56 @@ internal class Program
             page.Measure(bounds);page.Arrange(new Rect(bounds));page.UpdateLayout();
         }
         void Check(bool ok,string msg){if(!ok)throw new Exception(msg);Console.WriteLine("PASS "+msg);}
+        Call("ShowDrivesPage");
+        Check((string)((TextBlock)w.FindName("ReadyLabel")).Text == "Find nearby PCs" &&
+            ((FrameworkElement)w.FindName("DriveConnectionActions")).Visibility == Visibility.Visible &&
+            !((Button)w.FindName("RequestEditsButton")).IsEnabled, "offline Drives offers connection and hides unavailable operations");
+        Set("_session", a);
+        Call("RefreshPeers");
+        await (Task)Call("RefreshDrivesAsync")!;
+        var otherPc = (ComboBox)w.FindName("SharePeerPicker");
+        var location = (ComboBox)w.FindName("LocalDrivePicker");
+        Check(otherPc.SelectedItem is Peer selected && selected.Fingerprint == b.Fingerprint &&
+            (string?)location.SelectedItem == "Shared folder" &&
+            ((Button)w.FindName("RequestEditsButton")).IsEnabled &&
+            ((Button)w.FindName("EditAccessButton")).IsEnabled &&
+            otherPc.Visibility == Visibility.Collapsed, "single Ready peer is automatically selected and the default folder is ready");
+        Check(w.Background is LinearGradientBrush { GradientStops.Count: 3 }, "window gradient is set");
+        var target = b.Peers().Single(p => p.Fingerprint == a.Fingerprint);
+        var invitationBar = (FrameworkElement)w.FindName("EditInvitationBar");
+        var presented = new TaskCompletionSource<EditAccessRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        a.EditMountRequested += request => presented.TrySetResult(request);
+        var editRequest = b.OpenEditDriveAsync(target, stop.Token);
+        var incoming = await presented.Task.WaitAsync(TimeSpan.FromSeconds(4));
+        Call("ShowEditInvitation", a, incoming);
+        var invitationText = ((TextBlock)w.FindName("EditInvitationTitle")).Text;
+        var invitationPath = ((TextBlock)w.FindName("EditInvitationLocation")).Text;
+        Check(invitationBar.Visibility == Visibility.Visible && invitationText.Contains("UI test B") && invitationPath.EndsWith("Nearline Shared") &&
+            ((Button)w.FindName("ApproveEditInvitation")).IsEnabled, "inline approval shows the requester and exact default location");
+        Call("DeclineEditInvitation_Click", w, new RoutedEventArgs());
+        try { await editRequest; throw new Exception("Declined request unexpectedly succeeded."); }
+        catch (IOException error) { Check(error.Message.Contains("declined"), "inline decline reaches the other PC"); }
+        Check(invitationBar.Visibility == Visibility.Collapsed, "decline clears the invitation");
+        using (var ended = new CancellationTokenSource(TimeSpan.FromSeconds(4)))
+        {
+            while (!incoming.Disconnected.IsCancellationRequested) await Task.Delay(20, ended.Token);
+        }
+        presented = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Set("_shareLocation", root);
+        var approveRequest = b.OpenEditDriveAsync(target, stop.Token);
+        var toApprove = await presented.Task.WaitAsync(TimeSpan.FromSeconds(4));
+        Call("ShowEditInvitation", a, toApprove);
+        Call("ApproveEditInvitation_Click", w, new RoutedEventArgs());
+        using (var granted = await approveRequest)
+        {
+            Check(((RadioButton)w.FindName("DrivesNav")).IsChecked == true &&
+                invitationBar.Visibility == Visibility.Collapsed &&
+                (await Task.Run(() => granted.Stat(""))).Folder, "one click approves the selected folder without a Windows share");
+        }
+        Call("StopOfferingEdits");
+
+        typeof(MainWindow).GetField("_session", flags)!.SetValue(w, null);
+        Call("RefreshPeers");
         var extreme=(RadioButton)w.FindName("ExtremeNav");
         extreme.IsChecked=true;
         extreme.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));

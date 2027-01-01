@@ -292,9 +292,27 @@ await using (var reopened = new LanSession("PC Alpha", receiveA, certA, loopback
     Check(true, "UDP discovery, Ready removal and listener restart");
 }
 
-static byte[] Packet(string fingerprint, bool ready) => JsonSerializer.SerializeToUtf8Bytes(new
+// The second session deliberately sends no UDP beacons. A single sighting should
+// survive missed announcements when TCP still proves the same device identity.
+var recoveryA = GetPort();
+var recoveryB = GetPort();
+while (recoveryB == recoveryA) recoveryB = GetPort();
+await using (var discoverer = new LanSession("PC Alpha", receiveA, certA, loopback, recoveryA, discovery: true))
+await using (var silentPeer = new LanSession("PC Bravo", receiveB, certB, loopback, recoveryB, discovery: false))
 {
-    App = "Nearline", Version = 1, Fingerprint = fingerprint, Device = "Beacon PC", Port = 43871, Ready = ready
+    using var beacon = new UdpClient(AddressFamily.InterNetwork);
+    await beacon.SendAsync(Packet(silentPeer.Fingerprint, true, recoveryB), new IPEndPoint(loopback, recoveryA));
+    await WaitForAsync(() => discoverer.Peers().SingleOrDefault()?.Name == "Beacon PC");
+    silentPeer.SetDeviceName("Second laptop");
+    await Task.Delay(TimeSpan.FromSeconds(12));
+    var recovered = discoverer.Peers().SingleOrDefault();
+    Check(recovered is { Name: "Second laptop" } && recovered.Fingerprint == silentPeer.Fingerprint,
+        "a live peer stays visible without UDP and updates its display name over authenticated TCP");
+}
+
+static byte[] Packet(string fingerprint, bool ready, int port = 43871) => JsonSerializer.SerializeToUtf8Bytes(new
+{
+    App = "Nearline", Version = 1, Fingerprint = fingerprint, Device = "Beacon PC", Port = port, Ready = ready
 });
 
 [DllImport("kernel32.dll", CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]

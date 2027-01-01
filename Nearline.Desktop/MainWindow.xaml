@@ -133,7 +133,7 @@
                             </StackPanel>
                         </Border>
                         <Button x:Name="ReadyButton" Padding="15,9" MinWidth="97"
-                                Click="Ready_Click" AutomationProperties.Name="Go Ready">
+                                Click="Ready_Click" AutomationProperties.Name="Find nearby PCs">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
                                     <Style.Triggers>
@@ -146,7 +146,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource Icon}" Width="15" Height="15" Stroke="#205943"
                                       Data="{StaticResource PowerIcon}" Margin="0,0,8,0"/>
-                                <TextBlock x:Name="ReadyLabel" Text="Ready"/>
+                                <TextBlock x:Name="ReadyLabel" Text="Find nearby PCs"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -162,6 +162,26 @@
                         <TextBlock x:Name="InvitationText" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#164B3A" FontWeight="SemiBold"
                                    AutomationProperties.LiveSetting="Assertive"/>
                     </DockPanel>
+                </Border>
+                <Border x:Name="EditInvitationBar" Background="{StaticResource InfoFill}" BorderBrush="#9DCBCB" BorderThickness="1"
+                        CornerRadius="12" Padding="15" Margin="0,0,0,13" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock x:Name="EditInvitationTitle" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Assertive"/>
+                        <TextBlock x:Name="EditInvitationLocation" Style="{StaticResource Body}" Margin="0,4,0,0"/>
+                        <TextBlock Style="{StaticResource Body}" Margin="0,3,0,10"
+                                   Text="Allow only a PC you recognize. It can change or delete files here."/>
+                        <WrapPanel>
+                            <Button x:Name="ApproveEditInvitation" Style="{StaticResource PrimaryButton}" Content="Allow edits"
+                                    Click="ApproveEditInvitation_Click" Margin="0,0,7,4"/>
+                            <Button x:Name="ShareDesktopInvitation" Style="{StaticResource Button}" Content="Share Desktop"
+                                    Click="ShareDesktopInvitation_Click" Margin="0,0,7,4"/>
+                            <Button x:Name="ChangeInvitationFolder" Style="{StaticResource Button}" Content="Choose folder"
+                                    Click="PickEditFolder_Click" Margin="0,0,7,4"/>
+                            <Button x:Name="DeclineEditInvitation" Style="{StaticResource Button}" Content="Decline"
+                                    Click="DeclineEditInvitation_Click" Margin="0,0,0,4"/>
+                        </WrapPanel>
+                    </StackPanel>
                 </Border>
                 <Border x:Name="NoticeBar" Background="#FFF3E2" BorderBrush="#F4D6A6" BorderThickness="1"
                         CornerRadius="9" Padding="12,9" Margin="0,0,0,13" Visibility="Collapsed">
@@ -230,8 +250,14 @@
                                     </ComboBox>
                                     <TextBlock x:Name="BandNote" Style="{StaticResource Body}" FontSize="12" Margin="0,0,0,16"
                                                Text="Prioritizes the hotspot and shares internet. Requires Windows 11 24H2 or later."/>
+                                    <Expander Header="Use a custom Wi-Fi password" Margin="0,0,0,12">
+                                        <StackPanel Margin="0,7,0,0">
+                                            <PasswordBox x:Name="HostPassword" MinHeight="32" MaxLength="63" AutomationProperties.Name="Custom Wi-Fi password"/>
+                                            <TextBlock Style="{StaticResource Body}" Text="Use 8–63 characters. Leave empty to use the generated password." Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                    </Expander>
                                 </StackPanel>
-                                <Button Grid.Row="1" x:Name="ExtremeHost" Style="{StaticResource PrimaryButton}" Click="ExtremeHost_Click" Content="Turn on hotspot" MinHeight="40"/>
+                                <Button Grid.Row="1" x:Name="ExtremeHost" Style="{StaticResource PrimaryButton}" Click="ExtremeHost_Click" Content="Start hotspot" MinHeight="40"/>
                             </Grid>
                         </Border>
                         <Border Grid.Column="2" Style="{StaticResource Card}" Padding="19">
@@ -250,7 +276,7 @@
                                         <Border Background="#F6F9FC" BorderBrush="#BDCADA" BorderThickness="1" CornerRadius="8">
                                             <TextBox x:Name="ExtremeCodeInput" FontSize="17" FontFamily="Consolas" CharacterCasing="Upper" Padding="9,0"
                                                      Background="Transparent" Height="38" VerticalContentAlignment="Center" BorderThickness="0"
-                                                     MaxLength="24" KeyDown="ExtremeCode_KeyDown" AutomationProperties.Name="12-character hotspot code"/>
+                                                     MaxLength="24" KeyDown="ExtremeCode_KeyDown" AutomationProperties.Name="12-character pairing code"/>
                                         </Border>
                                         <TextBlock Text="XXXX XXXX XXXX" FontFamily="Consolas" FontSize="17" Foreground="#8291A4" Margin="11,0,0,0"
                                                    VerticalAlignment="Center" IsHitTestVisible="False">
@@ -266,6 +292,9 @@
                                             </TextBlock.Style>
                                         </TextBlock>
                                     </Grid>
+                                    <Expander Header="Enter a custom Wi-Fi password" Margin="0,0,0,9">
+                                        <PasswordBox x:Name="JoinPassword" MinHeight="32" MaxLength="63" Margin="0,7,0,0" AutomationProperties.Name="Host Wi-Fi password"/>
+                                    </Expander>
                                     <CheckBox x:Name="AlreadyJoined" Content="Use current Wi-Fi" FontSize="13" Margin="0,0,0,16"
                                               ToolTip="Choose this after joining the host’s Wi-Fi in Windows."/>
                                 </StackPanel>
@@ -286,10 +315,11 @@
                             </DockPanel>
                             <ProgressBar x:Name="ExtremeProgress" Height="4" Margin="0,16,0,0" IsIndeterminate="True" BorderThickness="0"
                                          Background="#E8F0F3" Foreground="#179D78"/>
-                            <Border x:Name="CodePanel" Background="#EAF9F2" BorderBrush="#BDE6D5" BorderThickness="1" CornerRadius="12" Padding="18,15" Margin="0,18,0,0">
+                            <Border x:Name="CodePanel" Background="{StaticResource InfoFill}" BorderBrush="#BDE6D5" BorderThickness="1" CornerRadius="12" Padding="18,15" Margin="0,18,0,0">
                                 <StackPanel>
                                     <TextBlock x:Name="CodeLabel" FontSize="13" Foreground="#21634E" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                     <TextBlock x:Name="ExtremeCode" FontSize="32" FontFamily="Consolas" FontWeight="Bold" Margin="0,7,0,3" Foreground="#114835"/>
+                                    <TextBlock x:Name="WifiPasswordText" Style="{StaticResource Body}" Margin="0,0,0,5"/>
                                     <TextBlock x:Name="CodeHelp" Style="{StaticResource Body}" Foreground="#296650"/>
                                 </StackPanel>
                             </Border>
@@ -307,7 +337,7 @@
                                 </Border>
                                 <WrapPanel Margin="0,14,0,0">
                                     <Button Style="{StaticResource PrimaryButton}" Content="Send files" Click="ExtremeFiles_Click" Margin="0,4,9,0"/>
-                                    <Button Style="{StaticResource Button}" Content="Drives" Click="ExtremeDrives_Click" Margin="0,4,9,0"/>
+                                    <Button Style="{StaticResource Button}" Content="Share or edit files" Click="ExtremeDrives_Click" Margin="0,4,9,0"/>
                                     <Button Style="{StaticResource Button}" Content="Share text" Click="ExtremeText_Click" Margin="0,4,0,0"/>
                                 </WrapPanel>
                             </StackPanel>
@@ -358,7 +388,7 @@
                                             </Border>
                                             <TextBlock x:Name="DropTitle" Text="Drop files or folders" HorizontalAlignment="Center"
                                                        FontSize="21" FontWeight="SemiBold" Margin="0,9,0,0"/>
-                                            <TextBlock x:Name="DropHint" Text="Turn on Ready on both PCs to start." Style="{StaticResource Body}"
+                                            <TextBlock x:Name="DropHint" Text="Click Find nearby PCs on both laptops." Style="{StaticResource Body}"
                                                        TextAlignment="Center" Margin="0,4,0,0"/>
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,13,0,0">
                                                 <Button x:Name="ChooseFilesButton" Content="Choose files" Style="{StaticResource Button}"
@@ -393,11 +423,14 @@
                                         <TextBlock Text="Devices" Style="{StaticResource H2}"/>
                                     </DockPanel>
                                     <Border x:Name="EmptyDevices" Background="#F4F7FA" CornerRadius="9" Margin="0,11,0,0" Padding="10">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path Style="{StaticResource Icon}" Data="{StaticResource PcIcon}" Margin="1,0,10,0"/>
-                                            <TextBlock x:Name="EmptyDeviceText" Text="Go Ready to find PCs." Style="{StaticResource Body}"/>
-                                        </StackPanel>
+                                        <DockPanel>
+                                            <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource PcIcon}"
+                                                  Margin="1,0,10,0" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="EmptyDeviceText" Text="Connect both laptops to the same Wi-Fi." Style="{StaticResource Body}"/>
+                                        </DockPanel>
                                     </Border>
+                                    <Button x:Name="HotspotShortcut" Style="{StaticResource Button}" Content="Connect with a hotspot"
+                                            Click="ShowExtreme_Click" HorizontalAlignment="Left" Margin="0,8,0,0" MinHeight="32"/>
                                     <ListBox x:Name="PeerList" BorderThickness="0" Background="Transparent"
                                              MaxHeight="136" Margin="0,6,0,0" Visibility="Collapsed"
                                              SelectionChanged="PeerList_SelectionChanged" AutomationProperties.Name="Ready devices">
@@ -592,6 +625,66 @@
                     </Border>
                 </StackPanel>
                 <StackPanel x:Name="DrivesPage" Visibility="Collapsed">
+                    <Border x:Name="EditableShareCard" Style="{StaticResource Card}" Padding="22" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Edit files in File Explorer" Style="{StaticResource H2}"/>
+                            <WrapPanel Margin="0,10,0,8">
+                                <TextBlock x:Name="SharePeerLabel" Text="Other PC" Style="{StaticResource Body}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                                <ComboBox x:Name="SharePeerPicker" DisplayMemberPath="Name" MinWidth="175" Height="34" Padding="7,3"
+                                          SelectionChanged="PeerList_SelectionChanged" AutomationProperties.Name="Other PC for file sharing"/>
+                                <TextBlock x:Name="DrivePeer" Style="{StaticResource Body}" Margin="0,0,0,4" VerticalAlignment="Center"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                            </WrapPanel>
+                            <WrapPanel x:Name="DriveConnectionActions" Margin="0,0,0,6" Visibility="Collapsed">
+                                <Button Style="{StaticResource PrimaryButton}" Content="Find nearby PCs" Click="Ready_Click" Margin="0,0,8,5"/>
+                                <Button Style="{StaticResource Button}" Content="Connect with a hotspot" Click="ShowExtreme_Click" Margin="0,0,0,5"/>
+                            </WrapPanel>
+                            <WrapPanel>
+                                <Button x:Name="RequestEditsButton" Content="Open other PC’s files" Style="{StaticResource PrimaryButton}"
+                                        Click="RequestEdits_Click" IsEnabled="False" Margin="0,0,8,6"/>
+                                <Button x:Name="CancelEditRequest" Content="Cancel request" Style="{StaticResource Button}"
+                                        Click="CancelEditRequest_Click" Visibility="Collapsed" Margin="0,0,8,6"/>
+                                <Button x:Name="DriveConnectByIp" Content="Connect by IP" Style="{StaticResource Button}"
+                                        Click="ConnectByIp_Click" Visibility="Collapsed" Margin="0,0,8,6"/>
+                                <Button x:Name="DisconnectMappedDrive" Content="Disconnect" Style="{StaticResource Button}"
+                                        Click="DisconnectMappedDrive_Click" Visibility="Collapsed" Margin="0,0,0,6"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="GuestShareState" Style="{StaticResource Small}" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,15,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Share from this PC" FontSize="15" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="HostShareState" Style="{StaticResource Body}" Margin="0,4,0,10"
+                                               AutomationProperties.LiveSetting="Polite"/>
+                                    <WrapPanel>
+                                        <ComboBox x:Name="LocalDrivePicker" MinWidth="145" Height="36" Margin="0,0,8,6" Padding="8,4"
+                                                  SelectionChanged="EditLocation_Changed" AutomationProperties.Name="Folder or whole drive to share"/>
+                                        <Button x:Name="PickEditFolder" Content="Choose folder" Style="{StaticResource Button}"
+                                                Click="PickEditFolder_Click" Margin="0,0,8,6"/>
+                                        <Button x:Name="EditAccessButton" Content="Allow edits" Style="{StaticResource PrimaryButton}"
+                                                Click="EditAccess_Click" IsEnabled="False" Margin="0,0,0,6"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="LocationLabel" Style="{StaticResource Small}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="DriveResult" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,11,0,0"
+                                       Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                    </Border>
+                    <Expander x:Name="ShareInstructions" Header="How to share files" Foreground="{StaticResource Ink}" Margin="0,0,0,14">
+                        <Border Background="{StaticResource InfoFill}" CornerRadius="10" Padding="16" Margin="0,8,0,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Body}" Text="On a home network, click Find nearby PCs on both laptops. For a direct Wi-Fi connection, use Extreme mode."/>
+                                <TextBlock Style="{StaticResource Body}" Margin="0,6,0,0" Text="Click Open other PC’s files. The owner selects Allow edits and File Explorer opens automatically."/>
+                                <TextBlock Style="{StaticResource Body}" Margin="0,6,0,0" Text="Use Share Desktop to open the actual Desktop on the other PC. Repeat from the other laptop for two-way access."/>
+                                <TextBlock Style="{StaticResource Body}" Margin="0,6,0,0" Text="Changes affect the original files. Use Stop sharing on the owner PC when finished."/>
+                                <Button x:Name="ConnectSharedDrive" Content="Open an existing Nearline share" Style="{StaticResource Button}"
+                                        Click="ConnectSharedDrive_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                                <Button x:Name="StopLegacyShare" Content="Stop old Windows share" Style="{StaticResource Button}"
+                                        Click="StopLegacyShare_Click" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </Border>
+                    </Expander>
                     <Border x:Name="SharePanel" Style="{StaticResource Card}" Padding="22">
                         <StackPanel>
                             <DockPanel>
@@ -599,7 +692,7 @@
                                     <Path Style="{StaticResource Icon}" Width="24" Height="24" Stroke="{StaticResource Teal}" Data="{StaticResource DriveIcon}"/>
                                 </Border>
                                 <StackPanel>
-                                    <TextBlock Text="Share with another PC" Style="{StaticResource H2}"/>
+                                    <TextBlock Text="Share for browsing only" Style="{StaticResource H2}"/>
                                     <TextBlock Text="The other PC can browse and copy visible files. Originals stay unchanged." Style="{StaticResource Body}" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </DockPanel>
@@ -757,82 +850,6 @@
                                     Click="Explorer_Click" Margin="0,10,0,0" MinHeight="30" Padding="10,5"/>
                         </StackPanel>
                     </Border>
-                    <Border x:Name="WindowsShareAlert" Margin="0,13,0,0" Padding="13" Background="#FFF3E2" CornerRadius="10" Visibility="Collapsed">
-                        <DockPanel>
-                            <Button Style="{StaticResource Button}" Content="Stop Windows share" DockPanel.Dock="Right" Click="ShareDrive_Click"
-                                    IsEnabled="{Binding IsEnabled,ElementName=ShareDriveButton}" Margin="10,0,0,0"/>
-                            <TextBlock x:Name="WindowsShareText" Style="{StaticResource Body}" Foreground="#733F17" VerticalAlignment="Center"/>
-                        </DockPanel>
-                    </Border>
-                    <Expander x:Name="AdvancedDrives" Header="Advanced   ·   Windows drive mapping and sign-in" Foreground="{StaticResource Ink}" Margin="0,15,0,0">
-                    <StackPanel Margin="0,12,0,0">
-                    <Border Style="{StaticResource Card}" Padding="20">
-                        <StackPanel>
-                            <DockPanel>
-                                <Border DockPanel.Dock="Right" Background="#E8F5F0" CornerRadius="12" Padding="10,4">
-                                    <TextBlock x:Name="HostedStatus" Text="Checking…" Foreground="{StaticResource Teal}" FontWeight="SemiBold" FontSize="12"/>
-                                </Border>
-                                <Path Style="{StaticResource Icon}" Width="20" Height="20" Stroke="{StaticResource Teal}" Data="{StaticResource DriveIcon}" Margin="0,0,10,0"/>
-                                <TextBlock Text="Share a drive on this PC" Style="{StaticResource H2}"/>
-                            </DockPanel>
-                            <TextBlock x:Name="HostHelp" Style="{StaticResource Body}" Margin="0,6,0,12"
-                                       Text="Allow reading, editing and deleting files with your Windows account. Protected files keep their permissions."/>
-                            <DockPanel>
-                                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,16,0">
-                                    <ComboBox x:Name="LocalDrivePicker" MinWidth="87" Height="36" FontWeight="SemiBold" FontSize="15"
-                                              Padding="11,4" VerticalContentAlignment="Center" AutomationProperties.Name="Local drive"/>
-                                    <Button x:Name="ShareDriveButton" Content="Share drive" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"
-                                            IsEnabled="False" Click="ShareDrive_Click"/>
-                                </StackPanel>
-                                <TextBlock x:Name="HostAddress" Style="{StaticResource Body}" VerticalAlignment="Center" TextAlignment="Right"/>
-                            </DockPanel>
-                            <TextBlock Text="Sharing continues when Nearline closes or goes offline. Use Stop sharing or restart Windows to end it."
-                                       Style="{StaticResource Body}" FontSize="12" Margin="0,11,0,0"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,13,0,0">
-                        <StackPanel>
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" x:Name="DriveRefresh" Style="{StaticResource Button}" Content="Refresh"
-                                        MinHeight="28" Padding="9,4" Click="DriveRefresh_Click"/>
-                                <Path Style="{StaticResource Icon}" Width="20" Height="20" Stroke="{StaticResource Teal}" Data="{StaticResource PcIcon}" Margin="0,0,10,0"/>
-                                <TextBlock Text="Open the other PC’s drive" Style="{StaticResource H2}"/>
-                            </DockPanel>
-                            <TextBlock x:Name="MapHelp" Style="{StaticResource Body}" Margin="0,6,0,12"
-                                       Text="Share a drive on the other PC first. Verify its IP address before connecting."/>
-                            <StackPanel x:Name="MapControls">
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" x:Name="MapButton" Style="{StaticResource PrimaryButton}" Margin="9,0,0,0"
-                                            Content="Map drive" Click="Map_Click" IsEnabled="False"/>
-                                    <TextBlock DockPanel.Dock="Left" Text="Other PC" Style="{StaticResource Body}" Margin="0,0,11,0" VerticalAlignment="Center"/>
-                                    <TextBox x:Name="DriveAddress" FontSize="15" MaxLength="15" VerticalContentAlignment="Center"
-                                             AutomationProperties.Name="Other PC IPv4 address" Padding="10,4" Background="#F5F8FA"
-                                             BorderBrush="{StaticResource Line}" TextChanged="DriveAddress_Changed"/>
-                                </DockPanel>
-                                <CheckBox x:Name="PromptAccount" Margin="1,12,0,0" FontSize="13" Foreground="{StaticResource Muted}"
-                                          Content="Ask for sign-in with a different Windows account"/>
-                            </StackPanel>
-                            <StackPanel x:Name="MappedControls" Orientation="Horizontal" Visibility="Collapsed">
-                                <Button Style="{StaticResource PrimaryButton}" Content="Open in Explorer" Click="OpenDrive_Click"/>
-                                <Button Style="{StaticResource Button}" Content="Disconnect" Margin="9,0,0,0" Click="Disconnect_Click"/>
-                            </StackPanel>
-                            <TextBlock x:Name="DriveResult" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,11,0,0"
-                                       Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Background="#E4F3EF" CornerRadius="13" Padding="17,14" Margin="0,13,0,0">
-                        <StackPanel>
-                            <TextBlock Foreground="#18533F" FontWeight="SemiBold" Text="First connection on your home network"/>
-                            <TextBlock Foreground="#275A4A" Style="{StaticResource Body}" Margin="0,5,0,10"
-                                       Text="On the sharing PC, set your trusted Wi-Fi to Private. In Advanced sharing settings, turn on File and printer sharing for Private networks. Keep password protection on."/>
-                            <StackPanel Orientation="Horizontal">
-                                <Button Style="{StaticResource Button}" Content="Network settings" Click="OpenNetwork_Click" Padding="11,5" MinHeight="30"/>
-                                <Button Style="{StaticResource Button}" Content="Sharing settings" Click="OpenSharing_Click" Padding="11,5" MinHeight="30" Margin="8,0,0,0"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                    </StackPanel>
-                    </Expander>
                 </StackPanel>
                 <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
                     <Border Style="{StaticResource Card}" Padding="20">
@@ -854,6 +871,11 @@
                             <TextBlock Text="This PC on the network" Style="{StaticResource H2}"/>
                             <TextBlock Text="Use this address in Connect by IP on the other PC if discovery is unavailable."
                                        Style="{StaticResource Body}" Margin="0,4,0,13"/>
+                            <DockPanel Margin="0,0,0,14">
+                                <Button Content="Save name" Style="{StaticResource Button}" Click="SaveDeviceName_Click"
+                                        DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                                <TextBox x:Name="DeviceNameEntry" MaxLength="64" Padding="7" AutomationProperties.Name="Device name"/>
+                            </DockPanel>
                             <TextBlock x:Name="SettingsAddress" FontSize="18" FontWeight="SemiBold"/>
                             <Button x:Name="CopyAddressButton" Content="Copy IP address" Style="{StaticResource Button}"
                                     HorizontalAlignment="Left" Margin="0,11,0,0" Click="CopyAddress_Click"/>

@@ -36,7 +36,8 @@ public partial class MainWindow
             2 => "Turn on Mobile hotspot in Windows first. Nearline will keep your network settings.",
             _ => "Prioritizes the hotspot and shares internet. Requires Windows 11 24H2 or later."
         };
-        ExtremeHost.Content = ExtremeBand.SelectedIndex == 2 ? "Use existing hotspot" : "Turn on hotspot";
+        ExtremeHost.Content = ExtremeBand.SelectedIndex == 2 ? "Use existing hotspot" : "Start hotspot";
+        if (HostPassword is not null) HostPassword.IsEnabled = ExtremeBand.SelectedIndex != 2;
     }
 
     private async void ExtremeHost_Click(object sender, RoutedEventArgs e) =>
@@ -61,7 +62,7 @@ public partial class MainWindow
     {
         if (_transition is not null || _closing || _wifi is not null) return;
         SetNotice(null);
-        if (_activity.Any(r => !r.Finished) || _driveOperation || _reader is not null ||
+        if (_activity.Any(r => !r.Finished) || _driveOperation || _connectingEditable || _reader is not null ||
             _shareStop is not null || _invitation is not null || _connecting || _speedTask is not null || _sendingText)
         {
             SetNotice("Finish transfers and tests, then disconnect shared drives before switching networks.");
@@ -69,7 +70,11 @@ public partial class MainWindow
         }
 
         DirectWifi wifi;
-        try { wifi = new DirectWifi(mode, ExtremeCodeInput.Text); }
+        try
+        {
+            var hosting = mode is DirectMode.FiveGHz or DirectMode.Offline or DirectMode.Existing;
+            wifi = new DirectWifi(mode, ExtremeCodeInput.Text, hosting ? HostPassword.Password : JoinPassword.Password);
+        }
         catch (ArgumentException error)
         {
             SetNotice(error.Message);
@@ -94,6 +99,7 @@ public partial class MainWindow
             _setupStop = null;
             ReadyButton.IsEnabled = !_closing;
             ExtremeEnd.IsEnabled = true;
+            EnableDriveControls();
             RefreshExtreme();
         }
     }
@@ -110,6 +116,7 @@ public partial class MainWindow
             token.ThrowIfCancellationRequested();
             if (_session is null) return;
             ExtremeCodeInput.Clear();
+            JoinPassword.Clear();
             _pairedOnce = false;
             _missingRoute = 0;
             _nextRouteCheck = 0;
@@ -142,6 +149,8 @@ public partial class MainWindow
         _wifi = null;
         ExtremeCode.Text = "";
         ExtremeCodeInput.Clear();
+        JoinPassword.Clear();
+        WifiPasswordText.Text = "";
         ExtremeDot.Visibility = Visibility.Collapsed;
         try { await wifi.DisposeAsync(); }
         catch (Exception) { SetNotice("Check Mobile hotspot in Windows and turn it off if it is still running."); }
@@ -151,12 +160,14 @@ public partial class MainWindow
     private void RefreshExtreme()
     {
         if (_setupStop is not null) return;
+        ExtremeEnd.IsEnabled = !_driveOperation;
         if (_wifi is not { } wifi || _session?.DirectAddress is null)
         {
             ExtremeChoices.Visibility = Visibility.Visible;
             ExtremeActive.Visibility = Visibility.Collapsed;
             return;
         }
+        WifiPasswordText.Text = "";
         var peer = _visiblePeers.FirstOrDefault(p => _session.IsPaired(p));
         var connected = peer is not null;
         _pairedOnce |= connected;
@@ -168,17 +179,21 @@ public partial class MainWindow
         if (wifi.Hosting && !connected)
         {
             ExtremeCode.Text = $"{wifi.Code[..4]} {wifi.Code[4..8]} {wifi.Code[8..]}";
-            CodeLabel.Text = wifi.Mode == DirectMode.Existing ? "Nearline pairing code" : $"Network   {wifi.NetworkName}";
+            CodeLabel.Text = "Pairing code";
+            var custom = wifi.WifiPassword != wifi.Code;
+            WifiPasswordText.Text = wifi.Mode == DirectMode.Existing ? "" :
+                $"Wi-Fi: {wifi.NetworkName}   •   Password: {wifi.WifiPassword}";
             CodeHelp.Text = wifi.Mode == DirectMode.Existing ?
                 "Join the existing hotspot in Windows first, then check Use current Wi-Fi on the other PC." :
-                "Keep this code private. To join manually, use the code without spaces as the Wi-Fi password.";
+                custom ? "Enter the pairing code and custom Wi-Fi password on the second PC." :
+                    "Enter only the pairing code on the second PC. For a manual Wi-Fi join, use the password above.";
         }
         ExtremeEnd.Content = wifi.Mode is DirectMode.FiveGHz or DirectMode.Offline ? "Stop hotspot" : "End session";
         if (peer is not null)
         {
             ExtremeCode.Text = "";
             ExtremeTitle.Text = $"Connected to {peer.Name}";
-            ExtremeSummary.Text = $"Device ID  {Code(peer.Fingerprint)}   ·   Files and text are ready in both directions.";
+            ExtremeSummary.Text = $"Device ID  {Code(peer.Fingerprint)}   ·   Ready to share files, folders or text.";
             DirectRoute.Text = $"{(wifi.Hosting ? "Hosting" : "Wi-Fi")}   {wifi.Link.Local}   →   {peer.Address}";
         }
         else if (_pairedOnce)
@@ -237,7 +252,7 @@ public partial class MainWindow
 
     private async Task EndExtremeAsync()
     {
-        if (_transition is not null) return;
+        if (_transition is not null || _driveOperation) return;
         ReadyButton.IsEnabled = ExtremeEnd.IsEnabled = false;
         _transition = StopReadyAsync();
         try { await _transition; }
@@ -245,6 +260,7 @@ public partial class MainWindow
         {
             _transition = null;
             ReadyButton.IsEnabled = ExtremeEnd.IsEnabled = !_closing;
+            EnableDriveControls();
         }
     }
 

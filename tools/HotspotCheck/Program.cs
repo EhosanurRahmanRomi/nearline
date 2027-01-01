@@ -18,6 +18,20 @@ if (profile.Root?.Element(ns + "name")?.Value != network ||
     profile.Descendants(ns + "authentication").Single().Value != "WPA2PSK")
     throw new InvalidDataException("The temporary WLAN profile did not match the session.");
 Console.WriteLine("PASS generated WLAN profile");
+foreach (var password in new[] { "11111111", "A&b<cd>123" })
+{
+    var custom = XDocument.Parse(WifiJoin.Profile(key, password));
+    if (custom.Descendants(ns + "keyMaterial").Single().Value != password ||
+        custom.Root?.Element(ns + "name")?.Value != network)
+        throw new InvalidDataException("The custom WPA2 password must round-trip without changing the paired network.");
+}
+try
+{
+    WifiJoin.Profile(key, "1234567");
+    throw new InvalidDataException("A short password was accepted.");
+}
+catch (ArgumentException) { }
+Console.WriteLine("PASS custom Wi-Fi password, XML escaping and minimum length");
 
 var publisher = new WiFiDirectAdvertisementPublisher();
 publisher.Advertisement.IsAutonomousGroupOwnerEnabled = true;

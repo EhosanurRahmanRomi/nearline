@@ -52,10 +52,18 @@ internal static class WifiJoin
         if (result != 0) throw new Win32Exception((int)result);
     }
 
-    internal static string Profile(string code)
+    internal static string ValidatePassword(string password)
     {
-        var key = ExtremeLink.Normalize(code);
-        var name = ExtremeLink.NetworkName(key);
+        if (password.Length is < 8 or > 63 || password[0] == ' ' || password[^1] == ' ' ||
+            password.Any(c => c is < ' ' or > '~'))
+            throw new ArgumentException("Use 8–63 printable Wi-Fi password characters, with no spaces at the ends.");
+        return password;
+    }
+
+    internal static string Profile(string code, string? wifiPassword = null)
+    {
+        var name = ExtremeLink.NetworkName(code);
+        var key = System.Security.SecurityElement.Escape(ValidatePassword(wifiPassword ?? ExtremeLink.Normalize(code)));
         return $"""
             <WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
               <name>{name}</name>
@@ -69,7 +77,7 @@ internal static class WifiJoin
             """;
     }
 
-    public static async Task<Guid> ConnectAsync(string code, CancellationToken token)
+    public static async Task<Guid> ConnectAsync(string code, string wifiPassword, CancellationToken token)
     {
         var network = ExtremeLink.NetworkName(code);
         var connected = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -102,7 +110,7 @@ internal static class WifiJoin
                     connected.TrySetResult(Marshal.ReadInt32(msg.Data, reason) == 0);
             };
             Check(WlanRegisterNotification(handle, Acm, false, callback, IntPtr.Zero, IntPtr.Zero, out _));
-            var temporary = new Parameters { Mode = 1, Profile = Profile(code), BssType = 1 };
+            var temporary = new Parameters { Mode = 1, Profile = Profile(code, wifiPassword), BssType = 1 };
             token.ThrowIfCancellationRequested();
             Check(WlanConnect(handle, ref adapter, ref temporary, IntPtr.Zero));
             if (!await connected.Task.WaitAsync(TimeSpan.FromSeconds(23), token))

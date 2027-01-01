@@ -22,7 +22,9 @@ public sealed partial class LanSession : IAsyncDisposable
     private static readonly TimeSpan PeerInterval = TimeSpan.FromSeconds(1.5);
     private static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(7);
     private const long PeerExpiryMs = 9_000;
-    private readonly string _device;
+    private const int MaxDiscoveryCandidates = 8;
+    private static readonly TimeSpan RecoveryProbeLimit = TimeSpan.FromSeconds(2);
+    private volatile string _device;
     private string _folder;
     private readonly X509Certificate2 _certificate;
     private readonly SslStreamCertificateContext _certificateContext;
@@ -34,6 +36,7 @@ public sealed partial class LanSession : IAsyncDisposable
     private readonly CancellationToken _sessionToken;
     private readonly ConcurrentDictionary<string, Peer> _peers = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<IPAddress, int> _directPeers = new();
+    private readonly ConcurrentDictionary<string, Peer> _recentLanPeers = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PendingStream> _pendingStreams = new();
     private readonly Task _acceptLoop;
     private readonly Task _discoveryLoop;
@@ -59,6 +62,8 @@ public sealed partial class LanSession : IAsyncDisposable
     public string Fingerprint { get; }
     public NetworkLink? LinkTo(Peer peer) =>
         Volatile.Read(ref _networks).FirstOrDefault(network => network.Includes(peer.Address))?.Link;
+    public IPAddress? LocalAddressFor(Peer peer) =>
+        Volatile.Read(ref _networks).FirstOrDefault(network => network.Includes(peer.Address))?.Address;
     public static string LocalAddressLabel() => LanAddress.Active().FirstOrDefault()?.Address.ToString() ?? "No IPv4 connection";
     public static bool IsOtherLanAddress(IPAddress address)
     {
@@ -73,6 +78,7 @@ public sealed partial class LanSession : IAsyncDisposable
     public event Action<IncomingFile, string?, string?>? ReceiveFinished;
     public event Action<IncomingText>? TextReceived;
     public void SetReceiveFolder(string path) => Volatile.Write(ref _folder, path);
+    public void SetDeviceName(string name) => _device = Wire.DeviceName(name);
 
     public LanSession(string device, string folder, X509Certificate2 certificate, IPAddress? listen = null,
         int port = Port, bool discovery = true, ExtremeLink? direct = null)
@@ -124,7 +130,7 @@ public sealed partial class LanSession : IAsyncDisposable
         var expiredBefore = Environment.TickCount64 - PeerExpiryMs;
         foreach (var entry in _peers)
         {
-            if (entry.Value.SeenAt < expiredBefore) _peers.TryRemove(entry);
+            if (entry.Value.SeenAt < expiredBefore || !IsLocal(entry.Value.Address)) _peers.TryRemove(entry);
         }
         return _peers.Values.OrderBy(peer => peer.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(peer => peer.Address.ToString(), StringComparer.Ordinal).ToArray();
@@ -285,13 +291,13 @@ public sealed partial class LanSession : IAsyncDisposable
             AllowTlsResume = false
         }, token);
 
-    private async Task<Peer> ProbeAsync(IPAddress address, int port, CancellationToken token)
+    private async Task<Peer> ProbeAsync(IPAddress address, int port, CancellationToken token, string? expectedFingerprint = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(ConnectLimit);
         using var connection = CreateConnection();
         await connection.ConnectAsync(address, port, timeout.Token);
-        await using var tls = CreateClientStream(connection, null);
+        await using var tls = CreateClientStream(connection, expectedFingerprint);
         await AuthenticateClientAsync(tls, timeout.Token);
         using var remote = tls.RemoteCertificate;
         if (remote is null) throw new IOException("The other app did not provide a device identity.");
@@ -386,6 +392,14 @@ public sealed partial class LanSession : IAsyncDisposable
                 {
                     await AcceptDriveOfferAsync(tls, request, from, fingerprint, timeout);
                 }
+                else if (request.Action == EditMountAction)
+                {
+                    await HandleEditMountAsync(tls, from, fingerprint, timeout);
+                }
+                else if (request.Action == WritableRequestAction)
+                {
+                    await HandleWritableRequestAsync(tls, from, fingerprint, timeout);
+                }
                 else if (request.Action == SpeedAction)
                 {
                     await ReceiveSpeedTestAsync(tls, timeout);
@@ -448,6 +462,14 @@ public sealed partial class LanSession : IAsyncDisposable
         try
         {
             timeout.CancelAfter(Wire.IdleLimit);
+            var volumeRoot = Path.GetPathRoot(folder);
+            if (volumeRoot is { Length: 3 } && volumeRoot[1] == ':' && file.Size > new DriveInfo(volumeRoot).AvailableFreeSpace)
+            {
+                const string noSpace = "The receiving drive doesn’t have enough free space for this transfer.";
+                ReceiveFinished?.Invoke(file, null, noSpace);
+                await Wire.WriteAsync(tls, new Reply(false, Error: noSpace), timeout.Token);
+                return;
+            }
             Directory.CreateDirectory(stage);
             created = true;
             if (file.IsFolder) Directory.CreateDirectory(temporary);
@@ -540,7 +562,11 @@ public sealed partial class LanSession : IAsyncDisposable
                 var fingerprint = item.Fingerprint.ToUpperInvariant();
                 if (item.Ready) Observe(fingerprint, item.Device, packet.RemoteEndPoint.Address, item.Port);
                 else if (_peers.TryGetValue(fingerprint, out var peer) && peer.Address.Equals(packet.RemoteEndPoint.Address))
+                {
                     _peers.TryRemove(new KeyValuePair<string, Peer>(fingerprint, peer));
+                    if (_recentLanPeers.TryGetValue(fingerprint, out var candidate) && candidate.Address.Equals(packet.RemoteEndPoint.Address))
+                        _recentLanPeers.TryRemove(new KeyValuePair<string, Peer>(fingerprint, candidate));
+                }
             }
             catch (JsonException) { }
         }
@@ -561,7 +587,8 @@ public sealed partial class LanSession : IAsyncDisposable
                     catch (Exception error) when (IsConnectionFailure(error)) { }
                 }
                 await AnnounceAsync(true, _stop.Token);
-                if (++cycle % 3 == 0) await RefreshDirectPeersAsync();
+                if (++cycle % 3 == 0)
+                    await Task.WhenAll(RefreshDirectPeersAsync(), RecoverLanPeersAsync());
             }
             while (await timer.WaitForNextTickAsync(_stop.Token));
         }
@@ -573,6 +600,22 @@ public sealed partial class LanSession : IAsyncDisposable
         try { await ProbeAsync(entry.Key, entry.Value, _stop.Token); }
         catch (Exception error) when (IsConnectionFailure(error)) { }
     }));
+
+    private Task RecoverLanPeersAsync()
+    {
+        if (_direct is not null) return Task.CompletedTask;
+        var before = Environment.TickCount64;
+        var candidates = _recentLanPeers.Values.Where(peer => IsLocal(peer.Address) &&
+            !_directPeers.ContainsKey(peer.Address) && before - peer.SeenAt is >= 4000 and < 60000 &&
+            (!_peers.TryGetValue(peer.Fingerprint, out var current) || before - current.SeenAt >= 4000));
+        return Task.WhenAll(candidates.Select(async peer =>
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_sessionToken);
+            timeout.CancelAfter(RecoveryProbeLimit);
+            try { await ProbeAsync(peer.Address, peer.Port, timeout.Token, peer.Fingerprint); }
+            catch (Exception error) when (IsConnectionFailure(error)) { }
+        }));
+    }
 
     private async Task AnnounceAsync(bool ready, CancellationToken token)
     {
@@ -594,6 +637,15 @@ public sealed partial class LanSession : IAsyncDisposable
     {
         var peer = new Peer(fingerprint, Wire.DeviceName(name), address, port, Environment.TickCount64);
         _peers[fingerprint] = peer;
+        if (_direct is null)
+        {
+            _recentLanPeers[fingerprint] = peer;
+            if (_recentLanPeers.Count > MaxDiscoveryCandidates)
+            {
+                var oldest = _recentLanPeers.Values.MinBy(value => value.SeenAt);
+                if (oldest is not null) _recentLanPeers.TryRemove(new KeyValuePair<string, Peer>(oldest.Fingerprint, oldest));
+            }
+        }
         return peer;
     }
 
